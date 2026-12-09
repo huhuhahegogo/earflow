@@ -1,0 +1,1143 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  ArrowRight,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  HelpCircle,
+  RotateCcw,
+  SkipForward,
+  Star,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { STAGES } from '../data/curriculum';
+import type {
+  AccentType,
+  Exercise,
+  Lesson,
+  PlaybackSpeed,
+  StageId,
+} from '../types/learning';
+import { evaluateExerciseAnswer, getExpectedTextForExercise } from '../utils/progression';
+import { playFeedbackTone, speakEnglishText } from '../utils/speech';
+import { AudioThumbControls, AudioWaveformCard, useAudioPlayback } from './AudioPlayer';
+import { CountUpNumber, SpeakerWaveIndicator } from './MotionPrimitives';
+
+interface CompletionSummary {
+  earnedXp: number;
+  accuracy: number;
+  stars: 1 | 2 | 3;
+  newlyUnlockedStage: StageId | null;
+}
+
+interface ListeningSessionProps {
+  lesson: Lesson;
+  speed: PlaybackSpeed;
+  accent: AccentType;
+  soundEffectsEnabled: boolean;
+  isReviewMode?: boolean;
+  nextLesson: Lesson | null;
+  onSpeedChange: (speed: PlaybackSpeed) => void;
+  onClipPlayed: () => void;
+  onProgressUpdate?: (percent: number, stepLabel: string) => void;
+  onComplete: (correctIds: string[], incorrectIds: string[]) => CompletionSummary;
+  onStartLesson: (lesson: Lesson) => void;
+  onExit: () => void;
+}
+
+const EXERCISE_TYPE_LABELS: Record<Exercise['type'], string> = {
+  choice: '聽音辨意',
+  response: '對話應答',
+  dictation: '聽寫填空',
+  builder: '語序重組',
+};
+
+export function ListeningSession({
+  lesson,
+  speed,
+  accent,
+  soundEffectsEnabled,
+  isReviewMode = false,
+  nextLesson,
+  onSpeedChange,
+  onClipPlayed,
+  onProgressUpdate,
+  onComplete,
+  onStartLesson,
+  onExit,
+}: ListeningSessionProps) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
+  const [responseMode, setResponseMode] = useState<'choice' | 'typing'>('choice');
+  const [responseInput, setResponseInput] = useState('');
+  const [dictationInput, setDictationInput] = useState('');
+  const [dictationMode, setDictationMode] = useState<'bank' | 'typing'>('bank');
+  const [builderIndices, setBuilderIndices] = useState<number[]>([]);
+
+  const [checkedResult, setCheckedResult] = useState<'correct' | 'wrong' | 'skipped' | null>(null);
+  const [correctIds, setCorrectIds] = useState<string[]>([]);
+  const [incorrectIds, setIncorrectIds] = useState<string[]>([]);
+  const [summary, setSummary] = useState<CompletionSummary | null>(null);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [mobileSheetTab, setMobileSheetTab] = useState<'hint' | 'vocab' | null>(null);
+  const [questionSlidePhase, setQuestionSlidePhase] = useState<'idle' | 'out-left' | 'in-right'>('idle');
+  const feedbackRef = useRef<HTMLElement | null>(null);
+  const slideTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (slideTimerRef.current !== null) {
+        window.clearTimeout(slideTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (checkedResult !== null) {
+      feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [checkedResult]);
+
+  useEffect(() => {
+    setCurrentIndex(0);
+    setSelectedChoice(null);
+    setResponseInput('');
+    setDictationInput('');
+    setBuilderIndices([]);
+    setCheckedResult(null);
+    setCorrectIds([]);
+    setIncorrectIds([]);
+    setSummary(null);
+    setMobileSheetTab(null);
+    setQuestionSlidePhase('idle');
+  }, [lesson.id]);
+
+  const currentExercise = lesson.exercises[currentIndex];
+  const totalExercises = lesson.exercises.length;
+  const stageInfo = STAGES.find((s) => s.id === lesson.stageId);
+
+  const progressPercent = summary
+    ? 100
+    : Math.round(((currentIndex + (checkedResult !== null ? 1 : 0)) / Math.max(1, totalExercises)) * 100);
+
+  useEffect(() => {
+    if (summary) {
+      onProgressUpdate?.(100, '課程結算');
+    } else {
+      onProgressUpdate?.(progressPercent, `第 ${currentIndex + 1} / ${totalExercises} 題`);
+    }
+  }, [currentIndex, onProgressUpdate, progressPercent, summary, totalExercises]);
+
+  const audio = useAudioPlayback({
+    text: currentExercise?.audioText ?? '',
+    speed,
+    accent,
+    onClipPlayed,
+  });
+
+  const builderSelectedTokens = useMemo(() => {
+    if (!currentExercise || currentExercise.type !== 'builder') return [];
+    return builderIndices.map((idx) => currentExercise.scrambledTokens[idx]);
+  }, [builderIndices, currentExercise]);
+
+  const canCheck = useMemo(() => {
+    if (!currentExercise || checkedResult !== null) return false;
+    if (currentExercise.type === 'choice') {
+      return selectedChoice !== null;
+    }
+    if (currentExercise.type === 'response') {
+      return responseMode === 'choice'
+        ? selectedChoice !== null
+        : responseInput.trim().length > 0;
+    }
+    if (currentExercise.type === 'dictation') return dictationInput.trim().length > 0;
+    return builderIndices.length > 0;
+  }, [
+    builderIndices.length,
+    checkedResult,
+    currentExercise,
+    dictationInput,
+    responseInput,
+    responseMode,
+    selectedChoice,
+  ]);
+
+  const handleSpeakText = (id: string, text: string) => {
+    setSpeakingId(id);
+    speakEnglishText(text, {
+      speed: Math.min(1.0, speed) as PlaybackSpeed,
+      accent,
+      onEnd: () => setSpeakingId(null),
+    });
+  };
+
+  const handleCheckAnswer = () => {
+    if (!currentExercise || checkedResult !== null) return;
+
+    let answer: number | string | string[];
+    if (currentExercise.type === 'choice') {
+      if (selectedChoice === null) return;
+      answer = selectedChoice;
+    } else if (currentExercise.type === 'response') {
+      if (responseMode === 'choice') {
+        if (selectedChoice === null) return;
+        answer = selectedChoice;
+      } else {
+        answer = responseInput;
+      }
+    } else if (currentExercise.type === 'dictation') {
+      answer = dictationInput;
+    } else {
+      answer = builderSelectedTokens;
+    }
+
+    const isCorrect = evaluateExerciseAnswer(currentExercise, answer);
+    setCheckedResult(isCorrect ? 'correct' : 'wrong');
+    playFeedbackTone(isCorrect ? 'correct' : 'wrong', soundEffectsEnabled);
+
+    if (isCorrect) {
+      setCorrectIds((prev) => [...prev, currentExercise.id]);
+    } else {
+      setIncorrectIds((prev) => [...prev, currentExercise.id]);
+    }
+  };
+
+  const handleSkipToReveal = () => {
+    if (!currentExercise || checkedResult !== null) return;
+    setCheckedResult('skipped');
+    setIncorrectIds((prev) => [...prev, currentExercise.id]);
+  };
+
+  const handleNext = () => {
+    if (questionSlidePhase === 'out-left') return;
+    if (currentIndex + 1 < totalExercises) {
+      setQuestionSlidePhase('out-left');
+      if (slideTimerRef.current !== null) {
+        window.clearTimeout(slideTimerRef.current);
+      }
+      slideTimerRef.current = window.setTimeout(() => {
+        setCurrentIndex((i) => i + 1);
+        setSelectedChoice(null);
+        setResponseInput('');
+        setDictationInput('');
+        setBuilderIndices([]);
+        setCheckedResult(null);
+        setMobileSheetTab(null);
+        setQuestionSlidePhase('in-right');
+        feedbackRef.current?.closest('.app-scroll-shell')?.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 170);
+    } else {
+      const result = onComplete(correctIds, incorrectIds);
+      setSummary(result);
+      playFeedbackTone('complete', soundEffectsEnabled);
+    }
+  };
+
+  const handleToggleBuilderToken = (tokenIndex: number) => {
+    if (checkedResult !== null) return;
+    setBuilderIndices((prev) =>
+      prev.includes(tokenIndex)
+        ? prev.filter((i) => i !== tokenIndex)
+        : [...prev, tokenIndex]
+    );
+  };
+
+  // Summary screen after finishing all exercises
+  if (summary) {
+    const unlockedStageObj = summary.newlyUnlockedStage
+      ? STAGES.find((s) => s.id === summary.newlyUnlockedStage)
+      : null;
+
+    return (
+      <div className="ef-view-enter flex-1 flex flex-col justify-between min-h-0">
+        <main className="px-4 py-5 space-y-5">
+          <section
+            style={{ '--stagger-index': 0 } as CSSProperties}
+            className="ef-stagger-item bg-white border border-[#E5E7EB] rounded-[16px] p-5 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#E5E7EB]">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[#2563EB]">
+                  {isReviewMode ? '錯題複習完成' : `${stageInfo?.cefrLabel ?? lesson.stageId} · 課程結算`}
+                </p>
+                <h1 className="mt-1 font-display text-xl font-bold text-[#111827] leading-snug">
+                  {lesson.titleZh}
+                </h1>
+                <p className="mt-0.5 text-xs text-[#6B7280]">{lesson.titleEn}</p>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0" aria-label={`獲得 ${summary.stars} 顆星`}>
+                {[1, 2, 3].map((idx) => (
+                  <Star
+                    key={idx}
+                    style={{ animationDelay: `${idx * 100}ms` }}
+                    className={`w-5 h-5 ${
+                      idx <= summary.stars
+                        ? 'ef-correct-pop fill-amber-400 text-amber-500'
+                        : 'text-[#E5E7EB]'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] p-3 text-center">
+                <div className="text-[11px] text-[#6B7280]">正確率</div>
+                <div className="mt-1 text-lg font-bold text-[#111827] font-mono tabular-nums">
+                  <CountUpNumber value={summary.accuracy} format={(v) => `${v}%`} />
+                </div>
+                <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                  {correctIds.length}/{totalExercises} 題
+                </div>
+              </div>
+
+              <div className="bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] p-3 text-center">
+                <div className="text-[11px] text-[#6B7280]">獲得 XP</div>
+                <div className="mt-1 text-lg font-bold text-[#2563EB] font-mono tabular-nums">
+                  <CountUpNumber value={summary.earnedXp} format={(v) => `+${v}`} />
+                </div>
+                <div className="text-[11px] text-[#6B7280]">經驗值</div>
+              </div>
+
+              <div className="bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] p-3 text-center">
+                <div className="text-[11px] text-[#6B7280]">狀態</div>
+                <div className="mt-1 text-sm font-semibold text-[#059669] flex items-center justify-center gap-1">
+                  <Award className="w-4 h-4 shrink-0" />
+                  <span>{summary.accuracy >= 80 ? '優秀' : '完成'}</span>
+                </div>
+                <div className="text-[11px] text-[#6B7280]">
+                  {incorrectIds.length > 0 ? `${incorrectIds.length} 題待複習` : '全數精熟'}
+                </div>
+              </div>
+            </div>
+
+            {unlockedStageObj && (
+              <div className="ef-feedback-enter rounded-[12px] bg-[#FAFAFA] border border-[#2563EB] p-3.5">
+                <div className="text-xs font-semibold text-[#2563EB]">解鎖進階階段</div>
+                <div className="mt-0.5 text-sm font-medium text-[#111827]">
+                  已開啟 0{unlockedStageObj.order}. {unlockedStageObj.titleZh}（{unlockedStageObj.cefrLabel}）
+                </div>
+              </div>
+            )}
+          </section>
+
+          {lesson.vocabulary.length > 0 && (
+            <section className="space-y-3">
+              <h2
+                style={{ '--stagger-index': 1 } as CSSProperties}
+                className="ef-stagger-item font-display text-sm font-semibold text-[#111827] px-1"
+              >
+                本課重點詞彙複習
+              </h2>
+              <div className="space-y-3">
+                {lesson.vocabulary.map((vocab, idx) => {
+                  const isPlaying = speakingId === vocab.id;
+                  return (
+                    <div
+                      key={vocab.id}
+                      style={{ '--stagger-index': idx + 2 } as CSSProperties}
+                      className="ef-stagger-item bg-white border border-[#E5E7EB] rounded-[16px] p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[22px] font-bold text-[#111827] leading-tight">
+                          {vocab.word}
+                        </div>
+                        <div className="mt-1 text-xs text-[#6B7280] leading-relaxed">
+                          <span className="font-mono">{vocab.phonetic}</span>
+                          <span> · {vocab.partOfSpeech}</span>
+                          {vocab.isSlang && (
+                            <span className="text-[#2563EB] font-medium"> · 美式俚語</span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-sm font-medium text-[#111827]">
+                          {vocab.meaningZh}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSpeakText(vocab.id, vocab.word)}
+                        aria-label={`朗讀單字 ${vocab.word}`}
+                        className={`ef-pressable min-w-[44px] min-h-[44px] rounded-[12px] border flex items-center justify-center shrink-0 ${
+                          isPlaying
+                            ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                            : 'bg-[#FAFAFA] hover:bg-[#F3F4F6] border-[#E5E7EB] text-[#2563EB]'
+                        }`}
+                      >
+                        <SpeakerWaveIndicator
+                          active={isPlaying}
+                          inverted={isPlaying}
+                          showBars={false}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </main>
+
+        {/* Bottom Thumb Action Dock */}
+        <div className="sticky bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-4 py-3.5 space-y-2.5">
+          {nextLesson && !isReviewMode && (
+            <button
+              type="button"
+              onClick={() => onStartLesson(nextLesson)}
+              className="ef-pressable w-full h-12 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <span>下一課：{nextLesson.titleZh}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onExit}
+              className="ef-pressable min-h-[46px] px-3 text-xs font-medium text-[#6B7280] bg-[#FAFAFA] border border-[#E5E7EB] hover:text-[#111827] rounded-[12px]"
+            >
+              返回課程路線
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartLesson(lesson)}
+              className="ef-pressable min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-[#111827] bg-white border border-[#E5E7EB] hover:bg-[#FAFAFA] rounded-[12px]"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#2563EB]" />
+              <span>再練一組新題目</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentExercise) return null;
+
+  const questionSlideClass =
+    questionSlidePhase === 'out-left'
+      ? 'ef-slide-out-left'
+      : questionSlidePhase === 'in-right'
+      ? 'ef-slide-in-right'
+      : '';
+
+  return (
+    <div className="flex-1 flex flex-col justify-between min-h-0">
+      <main
+        key={currentExercise.id}
+        onAnimationEnd={() => {
+          if (questionSlidePhase === 'in-right') {
+            setQuestionSlidePhase('idle');
+          }
+        }}
+        className={`px-4 py-5 space-y-5 ${questionSlideClass}`}
+      >
+        {/* Top Meta + Secondary Tool Icons (tucked in top-right) */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#2563EB]">
+              {isReviewMode ? '錯題重練' : stageInfo?.id ?? lesson.stageId} ·{' '}
+              {EXERCISE_TYPE_LABELS[currentExercise.type]}
+            </div>
+            <p className="mt-0.5 text-xs text-[#6B7280] truncate">
+              {currentExercise.instructionZh}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileSheetTab('hint')}
+              aria-label="字幕與提示"
+              className="ef-pressable w-9 h-9 rounded-[12px] border border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+            {lesson.vocabulary.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMobileSheetTab('vocab')}
+                aria-label="本課單字"
+                className="ef-pressable w-9 h-9 rounded-[12px] border border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+              >
+                <BookOpen className="w-4 h-4" />
+              </button>
+            )}
+            {checkedResult === null && (
+              <button
+                type="button"
+                onClick={handleSkipToReveal}
+                aria-label="跳過看解答"
+                className="ef-pressable w-9 h-9 rounded-[12px] border border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+              >
+                <SkipForward className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Visual Waveform Card */}
+        <AudioWaveformCard
+          isPlaying={audio.isPlaying}
+          progress={audio.progress}
+          playCount={audio.playCount}
+          estimatedSeconds={audio.estimatedSeconds}
+        />
+
+        {/* Immediate Feedback & Question Translation Card right above options so it is never hidden below the fold */}
+        {checkedResult !== null && (
+          <section
+            ref={feedbackRef}
+            role="status"
+            data-testid="answer-feedback-card"
+            className={`ef-feedback-enter bg-white rounded-[16px] border p-4 space-y-3 ${
+              checkedResult === 'correct'
+                ? 'border-[#059669] ef-correct-pop'
+                : checkedResult === 'wrong'
+                ? 'border-[#DC2626] ef-wrong-shake'
+                : 'border-[#DC2626]'
+            }`}
+          >
+            <div className="flex items-start gap-2 font-semibold text-sm">
+              {checkedResult === 'correct' ? (
+                <>
+                  <CheckCircle2 className="w-5 h-5 text-[#059669] shrink-0 mt-0.5" />
+                  <span className="text-[#059669]">答對了！語感掌握很準確</span>
+                </>
+              ) : (
+                <>
+                  <XCircle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
+                  <span className="text-[#DC2626]">
+                    {checkedResult === 'skipped' ? '已顯示解析' : '再聽一次確認'} · 正確答案：
+                    {getExpectedTextForExercise(currentExercise)}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-[#E5E7EB] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#6B7280]">
+                  題目問的是什麼（原文與正確翻譯）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSpeakText('feedback-audio', currentExercise.audioText)}
+                  aria-label="重聽題目原文"
+                  className={`ef-pressable inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded-[8px] shrink-0 ${
+                    speakingId === 'feedback-audio'
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'text-[#2563EB] bg-[#FAFAFA] border-[#E5E7EB]'
+                  }`}
+                >
+                  <SpeakerWaveIndicator
+                    active={speakingId === 'feedback-audio'}
+                    inverted={speakingId === 'feedback-audio'}
+                    showBars
+                    iconClassName="w-3.5 h-3.5"
+                  />
+                  <span>重聽題目</span>
+                </button>
+              </div>
+              <p className="text-[20px] font-bold text-[#111827] leading-[1.35]">
+                {currentExercise.audioText}
+              </p>
+              <p className="text-[15px] font-semibold text-[#2563EB] leading-relaxed">
+                {currentExercise.translationZh}
+              </p>
+              {currentExercise.type === 'response' &&
+                currentExercise.options[currentExercise.correctIndex]?.meaningZh && (
+                  <p className="text-xs text-[#111827] bg-[#FAFAFA] border border-[#E5E7EB] rounded-[10px] px-3 py-2 leading-relaxed">
+                    建議回答意思：{currentExercise.options[currentExercise.correctIndex].meaningZh}
+                  </p>
+                )}
+              <p className="text-xs text-[#6B7280] leading-relaxed pt-0.5">
+                技巧：{currentExercise.listeningTipZh}
+              </p>
+            </div>
+          </section>
+        )}
+
+        {/* Focal Interactive Exercise Card */}
+        <section className="bg-white border border-[#E5E7EB] rounded-[16px] p-5 space-y-4">
+          {/* Exercise Type 1: Multiple Choice Comprehension */}
+          {currentExercise.type === 'choice' && (
+            <div className="space-y-4">
+              <h2 className="font-display text-lg font-bold text-[#111827] leading-snug">
+                {currentExercise.questionZh}
+              </h2>
+              <div className="space-y-2.5">
+                {currentExercise.options.map((optionText, idx) => {
+                  const isSelected = selectedChoice === idx;
+                  const isCorrectOption = idx === currentExercise.correctIndex;
+                  const letter = ['A', 'B', 'C', 'D'][idx];
+
+                  let buttonStyle =
+                    'bg-white border-[#E5E7EB] text-[#111827] hover:bg-[#FAFAFA]';
+                  let feedbackAnim = '';
+                  if (checkedResult !== null) {
+                    if (isCorrectOption) {
+                      buttonStyle = 'bg-white border-[#059669] text-[#059669]';
+                      if (checkedResult === 'correct') {
+                        feedbackAnim = 'ef-correct-pop';
+                      }
+                    } else if (isSelected && !isCorrectOption) {
+                      buttonStyle = 'bg-white border-[#DC2626] text-[#DC2626]';
+                      feedbackAnim = 'ef-wrong-shake';
+                    } else {
+                      buttonStyle = 'bg-[#FAFAFA] border-[#E5E7EB] text-[#6B7280] opacity-60';
+                    }
+                  } else if (isSelected) {
+                    buttonStyle = 'bg-[#FAFAFA] border-[#2563EB] text-[#111827] ring-1 ring-[#2563EB]';
+                  }
+
+                  return (
+                    <button
+                      key={optionText}
+                      type="button"
+                      disabled={checkedResult !== null}
+                      onClick={() => setSelectedChoice(idx)}
+                      className={`ef-pressable w-full min-h-[52px] px-4 py-3 text-left border rounded-[12px] flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${buttonStyle} ${feedbackAnim}`}
+                    >
+                      <span
+                        className={`w-7 h-7 rounded-[8px] text-xs font-mono font-semibold flex items-center justify-center shrink-0 transition-colors duration-150 ${
+                          isSelected && checkedResult === null
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-[#F3F4F6] text-[#6B7280]'
+                        }`}
+                      >
+                        {letter}
+                      </span>
+                      <span className="text-sm font-medium leading-snug">{optionText}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Exercise Type 2: Dialogue Response (Choice OR Fill-in/Typing Mode) */}
+          {currentExercise.type === 'response' && (
+            <div className="space-y-4">
+              <div className="space-y-3">
+                <h2 className="font-display text-lg font-bold text-[#111827] leading-snug">
+                  {currentExercise.promptZh}
+                </h2>
+
+                <div className="relative grid grid-cols-2 p-1 bg-[#F3F4F6] rounded-[12px]">
+                  <div
+                    aria-hidden="true"
+                    style={{ transform: `translate3d(${responseMode === 'choice' ? 0 : 100}%, 0, 0)` }}
+                    className="ef-spring-slider absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] bg-white border border-[#E5E7EB] rounded-[10px] pointer-events-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={checkedResult !== null}
+                    onClick={() => setResponseMode('choice')}
+                    className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-[10px] ${
+                      responseMode === 'choice'
+                        ? 'text-[#111827] font-semibold'
+                        : 'text-[#6B7280] hover:text-[#111827]'
+                    }`}
+                  >
+                    選項回答
+                  </button>
+                  <button
+                    type="button"
+                    disabled={checkedResult !== null}
+                    onClick={() => setResponseMode('typing')}
+                    className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-[10px] ${
+                      responseMode === 'typing'
+                        ? 'text-[#111827] font-semibold'
+                        : 'text-[#6B7280] hover:text-[#111827]'
+                    }`}
+                  >
+                    填空回答
+                  </button>
+                </div>
+              </div>
+
+              {responseMode === 'choice' ? (
+                <div className="space-y-2.5">
+                  {currentExercise.options.map((opt, idx) => {
+                    const isSelected = selectedChoice === idx;
+                    const isCorrectOption = idx === currentExercise.correctIndex;
+                    const letter = ['A', 'B', 'C', 'D'][idx];
+                    const optionSpeakKey = `${currentExercise.id}-opt-${idx}`;
+
+                    let cardStyle = 'bg-white border-[#E5E7EB] text-[#111827]';
+                    let feedbackAnim = '';
+                    if (checkedResult !== null) {
+                      if (isCorrectOption) {
+                        cardStyle = 'bg-white border-[#059669] text-[#111827] ring-1 ring-[#059669]';
+                        if (checkedResult === 'correct') {
+                          feedbackAnim = 'ef-correct-pop';
+                        }
+                      } else if (isSelected && !isCorrectOption) {
+                        cardStyle = 'bg-white border-[#DC2626] text-[#111827] ring-1 ring-[#DC2626]';
+                        feedbackAnim = 'ef-wrong-shake';
+                      } else {
+                        cardStyle = 'bg-[#FAFAFA] border-[#E5E7EB] text-[#6B7280] opacity-60';
+                      }
+                    } else if (isSelected) {
+                      cardStyle = 'bg-[#FAFAFA] border-[#2563EB] text-[#111827] ring-1 ring-[#2563EB]';
+                    }
+
+                    return (
+                      <div
+                        key={opt.textEn}
+                        className={`border rounded-[12px] p-1.5 flex items-center gap-1.5 transition-colors duration-150 ${cardStyle} ${feedbackAnim}`}
+                      >
+                        <button
+                          type="button"
+                          disabled={checkedResult !== null}
+                          onClick={() => setSelectedChoice(idx)}
+                          className="ef-pressable flex-1 min-h-[48px] px-2.5 py-2 text-left flex items-start gap-2.5 rounded-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+                        >
+                          <span
+                            className={`mt-0.5 w-6 h-6 rounded-[8px] text-[11px] font-mono font-semibold flex items-center justify-center shrink-0 transition-colors duration-150 ${
+                              isSelected && checkedResult === null
+                                ? 'bg-[#2563EB] text-white'
+                                : 'bg-[#F3F4F6] text-[#6B7280]'
+                            }`}
+                          >
+                            {letter}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[15px] font-semibold leading-snug text-[#111827]">
+                              {opt.textEn}
+                            </div>
+                            {checkedResult !== null && (
+                              <div className="ef-view-enter mt-1 text-xs text-[#6B7280]">{opt.meaningZh}</div>
+                            )}
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSpeakText(optionSpeakKey, opt.textEn)}
+                          aria-label={`試聽選項 ${letter}`}
+                          className={`ef-pressable min-w-[42px] min-h-[42px] rounded-[10px] border flex items-center justify-center shrink-0 ${
+                            speakingId === optionSpeakKey
+                              ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                              : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#6B7280] hover:text-[#111827]'
+                          }`}
+                        >
+                          <SpeakerWaveIndicator
+                            active={speakingId === optionSpeakKey}
+                            inverted={speakingId === optionSpeakKey}
+                            showBars={false}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  className={`space-y-4 ${
+                    checkedResult === 'wrong'
+                      ? 'ef-wrong-shake'
+                      : checkedResult === 'correct'
+                      ? 'ef-correct-pop'
+                      : ''
+                  }`}
+                >
+                  <div className="p-4 bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] text-[22px] font-bold text-[#111827] leading-[1.4]">
+                    <div className="text-[11px] font-normal text-[#6B7280] mb-1.5">對話回答句型</div>
+                    {currentExercise.replyBlankTemplate.split('___').map((part, idx, arr) => (
+                      <span key={idx}>
+                        {part}
+                        {idx < arr.length - 1 && (
+                          <span
+                            className={`inline-flex items-center justify-center min-w-[74px] px-2 mx-1 border-b-2 font-mono text-lg ${
+                              checkedResult === 'correct'
+                                ? 'border-[#059669] text-[#059669]'
+                                : checkedResult !== null
+                                ? 'border-[#DC2626] text-[#DC2626]'
+                                : 'border-[#2563EB] text-[#2563EB]'
+                            }`}
+                          >
+                            {responseInput.trim() && !responseInput.trim().includes(' ')
+                              ? responseInput
+                              : '______'}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="response-typing-input"
+                        className="block text-xs font-medium text-[#6B7280]"
+                      >
+                        填入空格單字或完整英文回答
+                      </label>
+                      {checkedResult === null && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setResponseInput(currentExercise.expectedBlankAnswer.slice(0, 2))
+                          }
+                          className="ef-pressable text-xs font-medium text-[#2563EB] rounded-[8px] px-1.5 py-0.5 whitespace-nowrap shrink-0"
+                        >
+                          首字提示
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      id="response-typing-input"
+                      type="text"
+                      disabled={checkedResult !== null}
+                      value={responseInput}
+                      onChange={(e) => setResponseInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && canCheck) {
+                          handleCheckAnswer();
+                        }
+                      }}
+                      placeholder={`例如：${currentExercise.expectedBlankAnswer}`}
+                      className="w-full min-h-[48px] px-4 py-2.5 text-base font-mono text-[#111827] bg-white border border-[#E5E7EB] rounded-[12px] transition-colors duration-150 focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Exercise Type 3: Cloze Dictation */}
+          {currentExercise.type === 'dictation' && (
+            <div
+              className={`space-y-4 ${
+                checkedResult === 'wrong'
+                  ? 'ef-wrong-shake'
+                  : checkedResult === 'correct'
+                  ? 'ef-correct-pop'
+                  : ''
+              }`}
+            >
+              <div className="relative grid grid-cols-2 p-1 bg-[#F3F4F6] rounded-[12px]">
+                <div
+                  aria-hidden="true"
+                  style={{ transform: `translate3d(${dictationMode === 'bank' ? 0 : 100}%, 0, 0)` }}
+                  className="ef-spring-slider absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] bg-white border border-[#E5E7EB] rounded-[10px] pointer-events-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setDictationMode('bank')}
+                  className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-[10px] ${
+                    dictationMode === 'bank'
+                      ? 'text-[#111827] font-semibold'
+                      : 'text-[#6B7280] hover:text-[#111827]'
+                  }`}
+                >
+                  字卡選填
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDictationMode('typing')}
+                  className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-[10px] ${
+                    dictationMode === 'typing'
+                      ? 'text-[#111827] font-semibold'
+                      : 'text-[#6B7280] hover:text-[#111827]'
+                  }`}
+                >
+                  鍵盤聽寫
+                </button>
+              </div>
+
+              <div className="p-4 bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] text-[24px] font-bold text-[#111827] leading-[1.35]">
+                {currentExercise.promptSentence.split('___').map((part, idx, arr) => (
+                  <span key={idx}>
+                    {part}
+                    {idx < arr.length - 1 && (
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[82px] px-2.5 mx-1 border-b-2 font-mono text-xl ${
+                          checkedResult === 'correct'
+                            ? 'border-[#059669] text-[#059669]'
+                            : checkedResult !== null
+                            ? 'border-[#DC2626] text-[#DC2626]'
+                            : 'border-[#2563EB] text-[#2563EB]'
+                        }`}
+                      >
+                        {dictationInput || '______'}
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+
+              {dictationMode === 'bank' ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {currentExercise.wordBank.map((word) => {
+                    const isSelected =
+                      dictationInput.trim().toLowerCase() === word.toLowerCase();
+                    return (
+                      <button
+                        key={word}
+                        type="button"
+                        disabled={checkedResult !== null}
+                        onClick={() => setDictationInput(word)}
+                        className={`ef-pressable min-h-[48px] px-3 py-2 text-sm font-semibold border rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                          isSelected
+                            ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                            : 'bg-white border-[#E5E7EB] text-[#111827] hover:bg-[#FAFAFA]'
+                        }`}
+                      >
+                        {word}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="dictation-input"
+                      className="block text-xs font-medium text-[#6B7280]"
+                    >
+                      輸入聽到的單字
+                    </label>
+                    {checkedResult === null && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDictationInput(currentExercise.expectedAnswer.slice(0, 2))
+                        }
+                        className="ef-pressable text-xs font-medium text-[#2563EB] rounded-[8px] px-1.5 py-0.5"
+                      >
+                        前兩字母提示
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="dictation-input"
+                    type="text"
+                    disabled={checkedResult !== null}
+                    value={dictationInput}
+                    onChange={(e) => setDictationInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && canCheck) {
+                        handleCheckAnswer();
+                      }
+                    }}
+                    placeholder="請輸入英文單字..."
+                    className="w-full min-h-[48px] px-4 py-2.5 text-base font-mono text-[#111827] bg-white border border-[#E5E7EB] rounded-[12px] transition-colors duration-150 focus:outline-none focus:border-[#2563EB]"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Exercise Type 4: Sentence Builder */}
+          {currentExercise.type === 'builder' && (
+            <div
+              className={`space-y-4 ${
+                checkedResult === 'wrong'
+                  ? 'ef-wrong-shake'
+                  : checkedResult === 'correct'
+                  ? 'ef-correct-pop'
+                  : ''
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#6B7280]">依聽到的語序點選下方單字組合句子</span>
+                {builderIndices.length > 0 && checkedResult === null && (
+                  <button
+                    type="button"
+                    onClick={() => setBuilderIndices([])}
+                    className="ef-pressable min-h-[32px] px-2 text-xs font-medium text-[#2563EB] rounded-[8px]"
+                  >
+                    清除重排
+                  </button>
+                )}
+              </div>
+
+              <div
+                aria-label="已排列的句子區域"
+                className="min-h-[76px] p-3.5 bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] flex flex-wrap items-center gap-2"
+              >
+                {builderIndices.length === 0 ? (
+                  <span className="text-sm text-[#6B7280]">點選下方單字卡開始組合⋯⋯</span>
+                ) : (
+                  builderIndices.map((tokenIdx) => {
+                    const word = currentExercise.scrambledTokens[tokenIdx];
+                    return (
+                      <button
+                        key={`placed-${tokenIdx}`}
+                        type="button"
+                        disabled={checkedResult !== null}
+                        onClick={() => handleToggleBuilderToken(tokenIdx)}
+                        className="ef-pressable ef-feedback-enter min-h-[40px] px-3 py-1.5 text-sm font-semibold bg-white border border-[#2563EB] text-[#111827] rounded-[12px]"
+                      >
+                        {word}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {currentExercise.scrambledTokens.map((word, idx) => {
+                  const used = builderIndices.includes(idx);
+                  return (
+                    <button
+                      key={`pool-${idx}-${word}`}
+                      type="button"
+                      disabled={used || checkedResult !== null}
+                      onClick={() => handleToggleBuilderToken(idx)}
+                      className={`ef-pressable min-h-[44px] px-3.5 py-2 text-sm font-semibold border rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                        used
+                          ? 'bg-[#F3F4F6] border-[#E5E7EB] text-[#9CA3AF] cursor-default'
+                          : 'bg-white border-[#E5E7EB] text-[#111827] hover:bg-[#FAFAFA]'
+                      }`}
+                    >
+                      {word}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+
+      </main>
+
+      {/* Bottom Fixed Thumb Zone Dock: Audio Playback + Speed + Primary CTA */}
+      <div className="sticky bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-4 pt-3 pb-4 space-y-2.5">
+        <AudioThumbControls
+          isPlaying={audio.isPlaying}
+          speed={speed}
+          onTogglePlay={audio.togglePlay}
+          onReplay={audio.startPlayback}
+          onSpeedChange={onSpeedChange}
+        />
+
+        {checkedResult === null ? (
+          <button
+            type="button"
+            disabled={!canCheck}
+            onClick={handleCheckAnswer}
+            className="ef-pressable w-full h-12 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#E5E7EB] disabled:text-[#6B7280] text-white font-semibold text-sm flex items-center justify-center"
+          >
+            送出答案
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleNext}
+            className="ef-pressable w-full h-12 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-sm flex items-center justify-center gap-1.5"
+          >
+            <span>{currentIndex + 1 < totalExercises ? '下一題' : '完成課程結算'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Bottom Sheet Drawer for Hints & Vocabulary */}
+      {mobileSheetTab !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={mobileSheetTab === 'hint' ? '字幕與聽力提示' : '本課核心字彙'}
+          className="ef-backdrop-enter fixed inset-0 z-50 flex flex-col justify-end items-center bg-black/40 backdrop-blur-xs"
+        >
+          <button
+            type="button"
+            aria-label="關閉底部抽屜"
+            onClick={() => setMobileSheetTab(null)}
+            className="flex-1 w-full cursor-default"
+          />
+          <div className="ef-sheet-enter w-full max-w-[412px] bg-white rounded-t-[20px] border-t border-[#E5E7EB] px-5 pt-3 pb-7 max-h-[75vh] overflow-y-auto">
+            <div className="w-10 h-1 bg-[#E5E7EB] rounded-full mx-auto mb-3" />
+            <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
+              <h2 className="font-display text-base font-bold text-[#111827]">
+                {mobileSheetTab === 'hint' ? '字幕與聽力提示' : '本課核心字彙'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setMobileSheetTab(null)}
+                aria-label="關閉"
+                className="ef-pressable min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[#6B7280] hover:text-[#111827] rounded-[12px]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {mobileSheetTab === 'hint' ? (
+              <div className="mt-4 space-y-3">
+                <div className="p-4 rounded-[12px] bg-[#FAFAFA] border border-[#E5E7EB]">
+                  <div className="text-xs text-[#6B7280] mb-1">英文原文</div>
+                  <p className="text-[22px] font-bold text-[#111827] leading-[1.35]">
+                    {currentExercise.type === 'dictation' && checkedResult === null
+                      ? currentExercise.promptSentence
+                      : currentExercise.audioText}
+                  </p>
+                </div>
+                <div className="p-4 rounded-[12px] bg-white border border-[#E5E7EB]">
+                  <div className="text-xs font-semibold text-[#2563EB] mb-1">聽力技巧</div>
+                  <p className="text-xs text-[#6B7280] leading-relaxed">
+                    {currentExercise.listeningTipZh}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <ul className="mt-3 divide-y divide-[#E5E7EB]">
+                {lesson.vocabulary.map((vocab) => {
+                  const isSpeaking = speakingId === vocab.id;
+                  return (
+                    <li
+                      key={vocab.id}
+                      className="py-3.5 flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-xl font-bold text-[#111827] leading-snug">
+                          {vocab.word}
+                        </div>
+                        <div className="text-xs text-[#6B7280]">
+                          <span className="font-mono">{vocab.phonetic}</span>
+                          <span> · {vocab.partOfSpeech}</span>
+                          {vocab.isSlang && (
+                            <span className="text-[#2563EB] font-medium"> · 美式俚語</span>
+                          )}
+                        </div>
+                        <div className="text-sm font-medium text-[#111827]">
+                          {vocab.meaningZh}
+                        </div>
+                        <div className="pt-1 text-xs text-[#6B7280] leading-relaxed">
+                          <p className="font-medium text-[#111827]">{vocab.exampleEn}</p>
+                          <p>{vocab.exampleZh}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSpeakText(vocab.id, vocab.word)}
+                        aria-label={`播放單字 ${vocab.word} 發音`}
+                        className={`ef-pressable min-w-[44px] min-h-[44px] rounded-[12px] border flex items-center justify-center shrink-0 ${
+                          isSpeaking
+                            ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                            : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]'
+                        }`}
+                      >
+                        <SpeakerWaveIndicator
+                          active={isSpeaking}
+                          inverted={isSpeaking}
+                          showBars={false}
+                        />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

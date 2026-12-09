@@ -1,0 +1,378 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans TC", system-ui, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans TC", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #F3F4F6;
+    color: #111827;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Subtle custom scrollbar inside 412px mobile frame */
+.app-scroll-shell::-webkit-scrollbar {
+  width: 4px;
+}
+
+.app-scroll-shell::-webkit-scrollbar-thumb {
+  background-color: #D1D5DB;
+  border-radius: 9999px;
+}
+
+/* --------------------------------------------------------------------------
+ * 1. Tactile Spring Button & Card Press Physics (GPU transform + opacity)
+ * -------------------------------------------------------------------------- */
+.ef-pressable {
+  transition:
+    transform 240ms var(--ease-spring),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 220ms var(--ease-smooth);
+  will-change: transform;
+}
+
+@media (hover: hover) {
+  .ef-pressable:hover:not(:disabled) {
+    transform: translate3d(0, -1.5px, 0);
+    box-shadow: 0 6px 16px -6px rgba(17, 24, 39, 0.1);
+  }
+}
+
+.ef-pressable:active:not(:disabled) {
+  transform: scale(0.95);
+  transition-duration: 90ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 2. Staggered Entrance & View Cross-Fade
+ * -------------------------------------------------------------------------- */
+@keyframes ef-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ef-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ef-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ef-stagger-item {
+  opacity: 0;
+  animation: ef-fade-up 400ms var(--ease-smooth) forwards;
+  animation-delay: calc(min(var(--stagger-index, 0), 10) * 50ms);
+}
+
+.ef-view-enter {
+  animation: ef-fade-in 220ms var(--ease-smooth) forwards;
+}
+
+.ef-backdrop-enter {
+  animation: ef-fade-in 200ms ease-out forwards;
+}
+
+.ef-sheet-enter {
+  animation: ef-sheet-up 340ms var(--ease-spring) forwards;
+}
+
+/* --------------------------------------------------------------------------
+ * 3. Card Slide Transitions (Questions & Flashcards)
+ * -------------------------------------------------------------------------- */
+@keyframes ef-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translate3d(30px, 0, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ef-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-30px, 0, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ef-slide-out-left {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-30px, 0, 0) scale(0.98);
+  }
+}
+
+@keyframes ef-slide-out-right {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(30px, 0, 0) scale(0.98);
+  }
+}
+
+.ef-slide-in-right {
+  animation: ef-slide-in-right 360ms var(--ease-spring) forwards;
+}
+
+.ef-slide-in-left {
+  animation: ef-slide-in-left 360ms var(--ease-spring) forwards;
+}
+
+.ef-slide-out-left {
+  animation: ef-slide-out-left 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+.ef-slide-out-right {
+  animation: ef-slide-out-right 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 4. Real 3D Card Flip (preserve-3d + rotateY(180deg))
+ * -------------------------------------------------------------------------- */
+.ef-perspective {
+  perspective: 1100px;
+}
+
+.ef-flip-card {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 520ms var(--ease-spring);
+  will-change: transform;
+}
+
+.ef-flip-card[data-flipped="true"] {
+  transform: rotateY(180deg);
+}
+
+.ef-flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.ef-flip-back {
+  transform: rotateY(180deg);
+}
+
+/* --------------------------------------------------------------------------
+ * 5. English Learning Feedback: Correct Spring Pop, Wrong Shake, Wave & Shimmer
+ * -------------------------------------------------------------------------- */
+@keyframes ef-correct-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.028);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ef-wrong-shake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  36% {
+    transform: translate3d(6px, 0, 0);
+  }
+  54% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  72% {
+    transform: translate3d(4px, 0, 0);
+  }
+  90% {
+    transform: translate3d(-1.5px, 0, 0);
+  }
+}
+
+@keyframes ef-feedback-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ef-correct-pop {
+  animation: ef-correct-pop 420ms var(--ease-spring) forwards;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+}
+
+.ef-wrong-shake {
+  animation: ef-wrong-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.ef-feedback-enter {
+  animation: ef-feedback-pop 320ms var(--ease-spring) forwards;
+}
+
+/* Audio Waveform Bars & Ripple */
+@keyframes ef-wave-bar {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ef-ripple {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+.ef-wave-bar {
+  transform-origin: center bottom;
+  transition: transform 220ms var(--ease-smooth), opacity 220ms ease;
+}
+
+.ef-wave-bar[data-active="true"] {
+  animation: ef-wave-bar 740ms ease-in-out infinite;
+}
+
+.ef-wave-bar[data-active="false"] {
+  transform: scaleY(0.25);
+}
+
+@keyframes ef-waveform-dance {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.ef-waveform-dance {
+  animation: ef-waveform-dance 520ms ease-in-out infinite;
+}
+
+.ef-ripple-ring {
+  animation: ef-ripple 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Progress Bar Shimmer (GPU transform sweep) */
+@keyframes ef-shimmer-sweep {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(210%, 0, 0);
+  }
+}
+
+.ef-progress-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.ef-progress-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: ef-shimmer-sweep 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Sliding Indicator helper */
+.ef-spring-slider {
+  transition: transform 320ms var(--ease-spring);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
