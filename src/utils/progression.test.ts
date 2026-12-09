@@ -29,6 +29,7 @@ import {
   recordLessonCompletion,
   unlockStageManually,
 } from './progression';
+import { shouldSpeakOptionText } from './speech';
 
 test('createInitialProgress defaults playback speed to 1.0x and empty seen state', () => {
   const initial = createInitialProgress('2026-12-08');
@@ -352,4 +353,13 @@ test('American slang template blocks evaluate conversational contractions and co
   assert.ok(c1Built && c1Built.exercise.type === 'response');
   assert.equal(evaluateExerciseAnswer(c1Built.exercise, c1Built.exercise.correctIndex), true);
   assert.equal(evaluateExerciseAnswer(c1Built.exercise, c1Built.exercise.expectedBlankAnswer), true);
+});
+
+test('shouldSpeakOptionText identifies English answer options and skips Chinese comprehension options', () => {
+  assert.equal(shouldSpeakOptionText('Fine, thanks. And you?'), true);
+  assert.equal(shouldSpeakOptionText('meet'), true);
+  assert.equal(shouldSpeakOptionText("Sure, I'll take two!"), true);
+  assert.equal(shouldSpeakOptionText('她來自加拿大'), false);
+  assert.equal(shouldSpeakOptionText('中杯冰拿鐵 (medium)'), false);
+  assert.equal(shouldSpeakOptionText('   '), false);
 });

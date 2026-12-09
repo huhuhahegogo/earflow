@@ -263,7 +263,7 @@ export function VocabularyView({ masteredVocabIds, accent, speed }: VocabularyVi
                         <p className="text-base font-semibold text-[#111827] leading-relaxed">
                           {activeCard.exampleEn}
                         </p>
-                        <p className="text-xs text-[#6B7280] leading-relaxed">{activeCard.exampleZh}</p>
+                        <p className="text-[19px] text-[#6B7280] leading-relaxed">{activeCard.exampleZh}</p>
                       </div>
                     </div>
 

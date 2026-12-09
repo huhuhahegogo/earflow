@@ -1,9 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Info,
   Lock,
   MessageCircle,
@@ -210,25 +208,6 @@ export function RoadmapView({
               </p>
             </div>
           )}
-
-          {/* Secondary Action: Recommended Lesson + Collapse Toggle */}
-          <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => onStartLesson(recommendedLesson)}
-              className="ef-pressable flex-1 min-h-[44px] px-3.5 py-2 text-xs font-medium text-[#111827] bg-[#FAFAFA] border border-[#E5E7EB] hover:bg-[#F3F4F6] rounded-[12px] text-left truncate"
-            >
-              推薦單元：{recommendedLesson.titleZh}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowDetails((v) => !v)}
-              className="ef-pressable min-h-[44px] px-3 inline-flex items-center gap-1 text-xs font-medium text-[#6B7280] hover:text-[#111827] bg-white border border-[#E5E7EB] rounded-[12px] shrink-0"
-            >
-              <span>進度</span>
-              {showDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
-          </div>
         </section>
 
         {/* Stage Filter & Curriculum List */}

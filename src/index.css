@@ -332,6 +332,25 @@
   animation: ef-ripple 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+@keyframes ef-play-pulse {
+  0% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.26);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.26);
+  }
+}
+
+.ef-play-pulse {
+  animation: ef-play-pulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
 /* Progress Bar Shimmer (GPU transform sweep) */
 @keyframes ef-shimmer-sweep {
   0% {

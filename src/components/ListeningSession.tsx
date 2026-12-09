@@ -20,7 +20,12 @@ import type {
   StageId,
 } from '../types/learning';
 import { evaluateExerciseAnswer, getExpectedTextForExercise } from '../utils/progression';
-import { playFeedbackTone, speakEnglishText } from '../utils/speech';
+import {
+  playFeedbackTone,
+  shouldSpeakOptionText,
+  speakEnglishText,
+  type SpeechController,
+} from '../utils/speech';
 import { AudioThumbControls, AudioWaveformCard, useAudioPlayback } from './AudioPlayer';
 import { CountUpNumber, SpeakerWaveIndicator } from './MotionPrimitives';
 
@@ -84,12 +89,20 @@ export function ListeningSession({
   const [questionSlidePhase, setQuestionSlidePhase] = useState<'idle' | 'out-left' | 'in-right'>('idle');
   const feedbackRef = useRef<HTMLElement | null>(null);
   const slideTimerRef = useRef<number | null>(null);
+  const optionSpeechRef = useRef<SpeechController | null>(null);
+
+  const stopOptionSpeech = () => {
+    optionSpeechRef.current?.stop();
+    optionSpeechRef.current = null;
+    setSpeakingId(null);
+  };
 
   useEffect(() => {
     return () => {
       if (slideTimerRef.current !== null) {
         window.clearTimeout(slideTimerRef.current);
       }
+      optionSpeechRef.current?.stop();
     };
   }, []);
 
@@ -111,6 +124,9 @@ export function ListeningSession({
     setSummary(null);
     setMobileSheetTab(null);
     setQuestionSlidePhase('idle');
+    optionSpeechRef.current?.stop();
+    optionSpeechRef.current = null;
+    setSpeakingId(null);
   }, [lesson.id]);
 
   const currentExercise = lesson.exercises[currentIndex];
@@ -164,12 +180,26 @@ export function ListeningSession({
   ]);
 
   const handleSpeakText = (id: string, text: string) => {
+    audio.stopPlayback();
+    optionSpeechRef.current?.stop();
     setSpeakingId(id);
-    speakEnglishText(text, {
+    optionSpeechRef.current = speakEnglishText(text, {
       speed: Math.min(1.0, speed) as PlaybackSpeed,
       accent,
-      onEnd: () => setSpeakingId(null),
+      onEnd: () => {
+        setSpeakingId((prev) => (prev === id ? null : prev));
+      },
     });
+  };
+
+  const handleToggleMainAudio = () => {
+    stopOptionSpeech();
+    audio.togglePlay();
+  };
+
+  const handleReplayMainAudio = () => {
+    stopOptionSpeech();
+    audio.startPlayback();
   };
 
   const handleCheckAnswer = () => {
@@ -217,6 +247,7 @@ export function ListeningSession({
         window.clearTimeout(slideTimerRef.current);
       }
       slideTimerRef.current = window.setTimeout(() => {
+        stopOptionSpeech();
         setCurrentIndex((i) => i + 1);
         setSelectedChoice(null);
         setResponseInput('');
@@ -228,6 +259,7 @@ export function ListeningSession({
         feedbackRef.current?.closest('.app-scroll-shell')?.scrollTo({ top: 0, behavior: 'smooth' });
       }, 170);
     } else {
+      stopOptionSpeech();
       const result = onComplete(correctIds, incorrectIds);
       setSummary(result);
       playFeedbackTone('complete', soundEffectsEnabled);
@@ -236,6 +268,13 @@ export function ListeningSession({
 
   const handleToggleBuilderToken = (tokenIndex: number) => {
     if (checkedResult !== null) return;
+    const isRemoving = builderIndices.includes(tokenIndex);
+    if (!isRemoving && currentExercise?.type === 'builder') {
+      const word = currentExercise.scrambledTokens[tokenIndex];
+      if (word && shouldSpeakOptionText(word)) {
+        handleSpeakText(`builder-${currentExercise.id}-${tokenIndex}`, word);
+      }
+    }
     setBuilderIndices((prev) =>
       prev.includes(tokenIndex)
         ? prev.filter((i) => i !== tokenIndex)
@@ -478,12 +517,13 @@ export function ListeningSession({
           </div>
         </div>
 
-        {/* Visual Waveform Card */}
+        {/* Visual Waveform Card with Prominent Play Button */}
         <AudioWaveformCard
           isPlaying={audio.isPlaying}
           progress={audio.progress}
           playCount={audio.playCount}
           estimatedSeconds={audio.estimatedSeconds}
+          onTogglePlay={handleToggleMainAudio}
         />
 
         {/* Immediate Feedback & Question Translation Card right above options so it is never hidden below the fold */}
@@ -549,7 +589,7 @@ export function ListeningSession({
               </p>
               {currentExercise.type === 'response' &&
                 currentExercise.options[currentExercise.correctIndex]?.meaningZh && (
-                  <p className="text-xs text-[#111827] bg-[#FAFAFA] border border-[#E5E7EB] rounded-[10px] px-3 py-2 leading-relaxed">
+                  <p className="text-[15px] text-[#111827] bg-[#FAFAFA] border border-[#E5E7EB] rounded-[10px] px-3 py-2 leading-relaxed">
                     建議回答意思：{currentExercise.options[currentExercise.correctIndex].meaningZh}
                   </p>
                 )}
@@ -593,12 +633,24 @@ export function ListeningSession({
                     buttonStyle = 'bg-[#FAFAFA] border-[#2563EB] text-[#111827] ring-1 ring-[#2563EB]';
                   }
 
+                  const canSpeakOption = shouldSpeakOptionText(optionText);
+                  const choiceSpeakKey = `${currentExercise.id}-choice-${idx}`;
+
                   return (
                     <button
                       key={optionText}
                       type="button"
-                      disabled={checkedResult !== null}
-                      onClick={() => setSelectedChoice(idx)}
+                      disabled={checkedResult !== null && !canSpeakOption}
+                      aria-pressed={isSelected}
+                      data-speaking={speakingId === choiceSpeakKey ? 'true' : 'false'}
+                      onClick={() => {
+                        if (canSpeakOption) {
+                          handleSpeakText(choiceSpeakKey, optionText);
+                        }
+                        if (checkedResult === null) {
+                          setSelectedChoice(idx);
+                        }
+                      }}
                       className={`ef-pressable w-full min-h-[52px] px-4 py-3 text-left border rounded-[12px] flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${buttonStyle} ${feedbackAnim}`}
                     >
                       <span
@@ -622,9 +674,23 @@ export function ListeningSession({
           {currentExercise.type === 'response' && (
             <div className="space-y-4">
               <div className="space-y-3">
-                <h2 className="font-display text-lg font-bold text-[#111827] leading-snug">
-                  {currentExercise.promptZh}
-                </h2>
+                {checkedResult !== null ? (
+                  <h2
+                    data-testid="response-prompt-revealed"
+                    className="ef-view-enter font-display text-lg font-bold text-[#111827] leading-snug"
+                  >
+                    {currentExercise.promptZh}
+                  </h2>
+                ) : (
+                  <h2
+                    data-testid="response-prompt-neutral"
+                    className="font-display text-base font-bold text-[#111827] leading-snug"
+                  >
+                    {responseMode === 'choice'
+                      ? '先聽對方說什麼，點選回應會直接朗讀'
+                      : '先聽對方說什麼，再填入最自然的英文回應'}
+                  </h2>
+                )}
 
                 <div className="relative grid grid-cols-2 p-1 bg-[#F3F4F6] rounded-[12px]">
                   <div
@@ -685,53 +751,60 @@ export function ListeningSession({
                       cardStyle = 'bg-[#FAFAFA] border-[#2563EB] text-[#111827] ring-1 ring-[#2563EB]';
                     }
 
-                    return (
-                      <div
-                        key={opt.textEn}
-                        className={`border rounded-[12px] p-1.5 flex items-center gap-1.5 transition-colors duration-150 ${cardStyle} ${feedbackAnim}`}
-                      >
-                        <button
-                          type="button"
-                          disabled={checkedResult !== null}
-                          onClick={() => setSelectedChoice(idx)}
-                          className="ef-pressable flex-1 min-h-[48px] px-2.5 py-2 text-left flex items-start gap-2.5 rounded-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
-                        >
-                          <span
-                            className={`mt-0.5 w-6 h-6 rounded-[8px] text-[11px] font-mono font-semibold flex items-center justify-center shrink-0 transition-colors duration-150 ${
-                              isSelected && checkedResult === null
-                                ? 'bg-[#2563EB] text-white'
-                                : 'bg-[#F3F4F6] text-[#6B7280]'
-                            }`}
-                          >
-                            {letter}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-[15px] font-semibold leading-snug text-[#111827]">
-                              {opt.textEn}
-                            </div>
-                            {checkedResult !== null && (
-                              <div className="ef-view-enter mt-1 text-xs text-[#6B7280]">{opt.meaningZh}</div>
-                            )}
-                          </div>
-                        </button>
+                    const isSpeaking = speakingId === optionSpeakKey;
 
-                        <button
-                          type="button"
-                          onClick={() => handleSpeakText(optionSpeakKey, opt.textEn)}
-                          aria-label={`試聽選項 ${letter}`}
-                          className={`ef-pressable min-w-[42px] min-h-[42px] rounded-[10px] border flex items-center justify-center shrink-0 ${
-                            speakingId === optionSpeakKey
-                              ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                              : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#6B7280] hover:text-[#111827]'
+                    return (
+                      <button
+                        key={opt.textEn}
+                        type="button"
+                        aria-pressed={isSelected}
+                        data-testid={`response-option-${idx}`}
+                        data-speaking={isSpeaking ? 'true' : 'false'}
+                        onClick={() => {
+                          handleSpeakText(optionSpeakKey, opt.textEn);
+                          if (checkedResult === null) {
+                            setSelectedChoice(idx);
+                          }
+                        }}
+                        className={`ef-pressable w-full min-h-[56px] px-3.5 py-3 text-left border rounded-[12px] flex items-center gap-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${cardStyle} ${feedbackAnim}`}
+                      >
+                        <span
+                          className={`w-7 h-7 rounded-[8px] text-xs font-mono font-semibold flex items-center justify-center shrink-0 transition-colors duration-150 ${
+                            isSelected && checkedResult === null
+                              ? 'bg-[#2563EB] text-white'
+                              : isSpeaking
+                              ? 'bg-[#DBEAFE] text-[#2563EB]'
+                              : 'bg-[#F3F4F6] text-[#6B7280]'
                           }`}
                         >
-                          <SpeakerWaveIndicator
-                            active={speakingId === optionSpeakKey}
-                            inverted={speakingId === optionSpeakKey}
-                            showBars={false}
-                          />
-                        </button>
-                      </div>
+                          {letter}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[15px] font-semibold leading-snug text-[#111827]">
+                            {opt.textEn}
+                          </div>
+                          {checkedResult !== null && (
+                            <div className="ef-view-enter mt-1 text-xs text-[#6B7280]">
+                              {opt.meaningZh}
+                            </div>
+                          )}
+                        </div>
+                        {isSpeaking && (
+                          <span
+                            aria-hidden="true"
+                            className="inline-flex items-end gap-[2px] h-4 w-4 shrink-0"
+                          >
+                            {[0, 140, 280].map((delayMs, barIdx) => (
+                              <span
+                                key={barIdx}
+                                data-active="true"
+                                style={{ animationDelay: `${delayMs}ms` }}
+                                className="ef-wave-bar w-[2.5px] h-full rounded-full bg-[#2563EB]"
+                              />
+                            ))}
+                          </span>
+                        )}
+                      </button>
                     );
                   })}
                 </div>
@@ -801,7 +874,7 @@ export function ListeningSession({
                           handleCheckAnswer();
                         }
                       }}
-                      placeholder={`例如：${currentExercise.expectedBlankAnswer}`}
+                      placeholder="請輸入空格單字或完整英文回應..."
                       className="w-full min-h-[48px] px-4 py-2.5 text-base font-mono text-[#111827] bg-white border border-[#E5E7EB] rounded-[12px] transition-colors duration-150 focus:outline-none focus:border-[#2563EB]"
                     />
                   </div>
@@ -877,12 +950,21 @@ export function ListeningSession({
                   {currentExercise.wordBank.map((word) => {
                     const isSelected =
                       dictationInput.trim().toLowerCase() === word.toLowerCase();
+                    const wordSpeakKey = `${currentExercise.id}-dict-${word}`;
                     return (
                       <button
                         key={word}
                         type="button"
-                        disabled={checkedResult !== null}
-                        onClick={() => setDictationInput(word)}
+                        aria-pressed={isSelected}
+                        data-speaking={speakingId === wordSpeakKey ? 'true' : 'false'}
+                        onClick={() => {
+                          if (shouldSpeakOptionText(word)) {
+                            handleSpeakText(wordSpeakKey, word);
+                          }
+                          if (checkedResult === null) {
+                            setDictationInput(word);
+                          }
+                        }}
                         className={`ef-pressable min-h-[48px] px-3 py-2 text-sm font-semibold border rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
                           isSelected
                             ? 'bg-[#2563EB] border-[#2563EB] text-white'
@@ -1013,8 +1095,8 @@ export function ListeningSession({
         <AudioThumbControls
           isPlaying={audio.isPlaying}
           speed={speed}
-          onTogglePlay={audio.togglePlay}
-          onReplay={audio.startPlayback}
+          onTogglePlay={handleToggleMainAudio}
+          onReplay={handleReplayMainAudio}
           onSpeedChange={onSpeedChange}
         />
 
@@ -1023,7 +1105,7 @@ export function ListeningSession({
             type="button"
             disabled={!canCheck}
             onClick={handleCheckAnswer}
-            className="ef-pressable w-full h-12 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#E5E7EB] disabled:text-[#6B7280] text-white font-semibold text-sm flex items-center justify-center"
+            className="ef-pressable w-full h-12 rounded-[12px] bg-[#111827] hover:bg-[#1F2937] disabled:bg-[#E5E7EB] disabled:text-[#6B7280] text-white font-semibold text-sm flex items-center justify-center"
           >
             送出答案
           </button>
@@ -1031,7 +1113,7 @@ export function ListeningSession({
           <button
             type="button"
             onClick={handleNext}
-            className="ef-pressable w-full h-12 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-sm flex items-center justify-center gap-1.5"
+            className="ef-pressable w-full h-12 rounded-[12px] bg-[#111827] hover:bg-[#1F2937] text-white font-semibold text-sm flex items-center justify-center gap-1.5"
           >
             <span>{currentIndex + 1 < totalExercises ? '下一題' : '完成課程結算'}</span>
             <ArrowRight className="w-4 h-4" />

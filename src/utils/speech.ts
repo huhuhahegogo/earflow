@@ -10,6 +10,18 @@ export function estimateSpeechDurationMs(text: string, speed: PlaybackSpeed): nu
   return Math.max(1200, Math.round((wordCount / wordsPerSecond) * 1000) + 450);
 }
 
+/**
+ * Returns true when an option label is English (contains Latin letters and no CJK characters)
+ * so tapping the option directly reads it aloud with the English TTS voice.
+ */
+export function shouldSpeakOptionText(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const hasLatin = /[A-Za-z]/.test(trimmed);
+  const hasCjk = /[\u3400-\u9FFF\uF900-\uFAFF]/.test(trimmed);
+  return hasLatin && !hasCjk;
+}
+
 function selectPreferredVoice(accent: AccentType): SpeechSynthesisVoice | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
