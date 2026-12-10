@@ -24,6 +24,7 @@ import {
   recordLessonCompletion,
   unlockStageManually,
 } from './utils/progression';
+import { applyHomeIconToDocument, loadStoredCustomHomeIcon } from './utils/homeIcon';
 import { setPreferredVoiceURI } from './utils/speech';
 
 const STORAGE_KEY = 'earflow_progress_v1';
@@ -114,6 +115,14 @@ export default function App() {
   useEffect(() => {
     setPreferredVoiceURI(progress.preferredVoiceURI);
   }, [progress.preferredVoiceURI]);
+
+  // Apply persisted custom Home Screen icon to document head on startup
+  useEffect(() => {
+    const storedIcon = loadStoredCustomHomeIcon();
+    if (storedIcon) {
+      applyHomeIconToDocument(storedIcon);
+    }
+  }, []);
 
   // Support ?autostart=1 for immediate entry into a freshly non-repeating session
   useEffect(() => {
