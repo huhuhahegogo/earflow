@@ -5,11 +5,19 @@ import {
   type TemplateBlock,
 } from '../data/conversationBank';
 import { ALL_VOCABULARY, EXTRA_EXERCISES_BY_STAGE, LESSONS, STAGES } from '../data/curriculum';
+import { FLEXIBLE_SCENARIOS } from '../data/flexibleScenarios';
+import {
+  generateInfiniteExercise,
+  mixInfiniteSeed,
+  resolveInfiniteExerciseById,
+  type InfiniteTopic,
+} from '../data/infiniteGenerator';
 import type {
   BuilderExercise,
   ConversationTopic,
   DictationExercise,
   Exercise,
+  ExerciseType,
   Lesson,
   PlaybackSpeed,
   StageId,
@@ -86,17 +94,33 @@ export function getTotalUniqueStaticQuestionCount(): number {
   for (const stageId of STAGE_ORDER) {
     for (const ex of EXTRA_EXERCISES_BY_STAGE[stageId] ?? []) ids.add(ex.id);
   }
+  for (const entry of FLEXIBLE_SCENARIOS) {
+    ids.add(entry.exercise.id);
+  }
   return ids.size;
 }
 
-export function getTotalQuestionBankCount(): number {
+export const IS_INFINITE_QUESTION_BANK = true;
+
+export function getCuratedAndTemplateQuestionCount(): number {
   return TOTAL_GENERATED_QUESTIONS + getTotalUniqueStaticQuestionCount();
 }
 
-export function getPracticedUniqueQuestionCount(progress: Pick<UserProgress, 'seenStaticIds' | 'seenGenBitset'>): number {
+export function getTotalQuestionBankCount(): number {
+  return Number.POSITIVE_INFINITY;
+}
+
+export function formatQuestionBankTotal(): string {
+  return '∞';
+}
+
+export function getPracticedUniqueQuestionCount(
+  progress: Pick<UserProgress, 'seenStaticIds' | 'seenGenBitset' | 'practicedInfiniteCount'>
+): number {
   const staticCount = new Set(progress.seenStaticIds ?? []).size;
   const genCount = countSeenGeneratedIndices(progress.seenGenBitset ?? '');
-  return staticCount + genCount;
+  const infiniteCount = progress.practicedInfiniteCount ?? 0;
+  return staticCount + genCount + infiniteCount;
 }
 
 export function createInitialProgress(todayIso = getTodayDateKey()): UserProgress {
@@ -109,6 +133,7 @@ export function createInitialProgress(todayIso = getTodayDateKey()): UserProgres
     completedLessons: {},
     mistakeExerciseIds: [],
     masteredVocabIds: [],
+    masteredPhraseIds: [],
     totalListeningClipsPlayed: 0,
     preferredSpeed: 1.0,
     speedCustomized: false,
@@ -117,6 +142,8 @@ export function createInitialProgress(todayIso = getTodayDateKey()): UserProgres
     preferredTopic: 'all',
     seenStaticIds: [],
     seenGenBitset: '',
+    infiniteSeedCursor: 0,
+    practicedInfiniteCount: 0,
   };
 }
 
@@ -477,6 +504,8 @@ export interface NonRepeatingSessionResult {
   lesson: Lesson;
   pickedStaticIds: string[];
   pickedGeneratedIndices: number[];
+  pickedInfiniteCount: number;
+  nextInfiniteSeedCursor: number;
 }
 
 export function createNonRepeatingSession(options: {
@@ -486,6 +515,7 @@ export function createNonRepeatingSession(options: {
   count?: number;
   seenStaticIds?: readonly string[];
   seenGenBitset?: string;
+  infiniteSeedCursor?: number;
   includeStaticPool?: readonly Exercise[];
   rng?: () => number;
 }): NonRepeatingSessionResult {
@@ -496,40 +526,115 @@ export function createNonRepeatingSession(options: {
     count = 5,
     seenStaticIds = [],
     seenGenBitset = '',
+    infiniteSeedCursor = 0,
     includeStaticPool = [],
     rng = Math.random,
   } = options;
 
+  const activeStages: readonly StageId[] = stages.length > 0 ? stages : ['A1'];
   const seenStaticSet = new Set(seenStaticIds);
   const pickedStaticIds: string[] = [];
   const pickedGeneratedIndices: number[] = [];
   const pickedGlobalIdxSet = new Set<number>();
+  const usedBlockIds = new Set<string>();
   const selectedExercises: Exercise[] = [];
+  const selectedAudioSet = new Set<string>();
+  let cursor = Math.max(0, Math.floor(infiniteSeedCursor));
+  let pickedInfiniteCount = 0;
 
-  // Prefer unseen static exercises first (at most 2 from static so generated variety shines)
+  const pushUniqueExercise = (ex: Exercise): boolean => {
+    const key = ex.audioText.trim().toLowerCase();
+    if (selectedAudioSet.has(key)) return false;
+    selectedAudioSet.add(key);
+    selectedExercises.push(ex);
+    return true;
+  };
+
+  const generateNextInfinite = (preferredType?: ExerciseType): boolean => {
+    const candidateTypes: readonly ExerciseType[] = ['response', 'choice', 'dictation', 'builder'];
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const stageId = activeStages[Math.floor(rng() * activeStages.length)] ?? 'A1';
+      const resolvedTopic: InfiniteTopic =
+        topic === 'chat' || topic === 'sales'
+          ? topic
+          : rng() < 0.5
+          ? 'chat'
+          : 'sales';
+      const chosenType =
+        preferredType ??
+        candidateTypes.find((t) => !selectedExercises.some((e) => e.type === t)) ??
+        candidateTypes[Math.floor(rng() * candidateTypes.length)];
+      const seed = mixInfiniteSeed(cursor, Math.floor(rng() * 100000));
+      cursor += 1;
+      const built = generateInfiniteExercise({
+        stageId,
+        topic: resolvedTopic,
+        exerciseType: chosenType,
+        seed,
+      });
+      if (pushUniqueExercise(built.exercise)) {
+        pickedInfiniteCount += 1;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Merge flexible non-templated scenarios matching stage & topic with caller's static pool
+  const matchingFlexible = FLEXIBLE_SCENARIOS.filter(
+    (entry) =>
+      activeStages.includes(entry.stageId) &&
+      (topic === 'all' || entry.exercise.topic === topic)
+  ).map((entry) => entry.exercise);
+
+  const dedupedCuratedPool: Exercise[] = [];
+  const seenPoolIds = new Set<string>();
+  for (const ex of [...matchingFlexible, ...includeStaticPool]) {
+    if (!seenPoolIds.has(ex.id)) {
+      seenPoolIds.add(ex.id);
+      dedupedCuratedPool.push(ex);
+    }
+  }
+
+  // Prefer unseen handcrafted & flexible scenarios first (up to 3 per 5-question session)
+  // while leaving room for fresh procedural infinite exercises every round
   const unseenStatic = shuffleArray(
-    includeStaticPool.filter((ex) => !seenStaticSet.has(ex.id)),
+    dedupedCuratedPool.filter((ex) => !seenStaticSet.has(ex.id)),
     rng
   );
+  const maxCuratedPerSession = Math.min(count >= 4 ? 3 : 1, count);
   const unseenStaticResponse = unseenStatic.find((ex) => ex.type === 'response');
   if (unseenStaticResponse && selectedExercises.length < count) {
-    selectedExercises.push(unseenStaticResponse);
-    pickedStaticIds.push(unseenStaticResponse.id);
+    if (pushUniqueExercise(unseenStaticResponse)) {
+      pickedStaticIds.push(unseenStaticResponse.id);
+    }
   }
   for (const ex of unseenStatic) {
-    if (selectedExercises.length >= Math.min(2, count)) break;
+    if (selectedExercises.length >= maxCuratedPerSession) break;
     if (!pickedStaticIds.includes(ex.id)) {
-      selectedExercises.push(ex);
-      pickedStaticIds.push(ex.id);
+      const sameTypeCount = selectedExercises.filter((s) => s.type === ex.type).length;
+      if (sameTypeCount >= 2 && unseenStatic.some((other) => !pickedStaticIds.includes(other.id) && other.type !== ex.type)) {
+        continue;
+      }
+      if (pushUniqueExercise(ex)) {
+        pickedStaticIds.push(ex.id);
+      }
     }
+  }
+
+  // Always inject at least 1 fresh procedural infinite question on sessions of >= 3 questions
+  const reservedInfiniteSlots = count >= 4 ? 1 : 0;
+  if (reservedInfiniteSlots > 0 && selectedExercises.length < count) {
+    const needsResponse = selectedExercises.filter((e) => e.type === 'response').length === 0;
+    generateNextInfinite(needsResponse ? 'response' : undefined);
   }
 
   // Filter generated blocks matching stage(s) and topic
   let eligibleBlocks = GENERATED_BLOCKS.filter(
-    (b) => stages.includes(b.stageId) && (topic === 'all' || b.topic === topic)
+    (b) => activeStages.includes(b.stageId) && (topic === 'all' || b.topic === topic)
   );
   if (eligibleBlocks.length === 0) {
-    eligibleBlocks = GENERATED_BLOCKS.filter((b) => stages.includes(b.stageId));
+    eligibleBlocks = GENERATED_BLOCKS.filter((b) => activeStages.includes(b.stageId));
   }
   if (eligibleBlocks.length === 0) {
     eligibleBlocks = GENERATED_BLOCKS;
@@ -545,16 +650,21 @@ export function createNonRepeatingSession(options: {
   const desiredResponseCount = count >= 4 ? 2 : 1;
   let currentResponseCount = selectedExercises.filter((e) => e.type === 'response').length;
 
-  const tryPickFromBlockList = (blocks: readonly TemplateBlock[], targetCount: number) => {
+  const tryPickFromBlockList = (
+    blocks: readonly TemplateBlock[],
+    targetCount: number,
+    enforceUniqueBlock: boolean
+  ) => {
     for (const block of blocks) {
       if (selectedExercises.length >= targetCount) break;
+      if (enforceUniqueBlock && usedBlockIds.has(block.id)) continue;
       const gIdx = pickUnseenIndexFromBlock(block, seenGenBitset, pickedGlobalIdxSet, rng);
       if (gIdx !== null) {
         const built = getGeneratedExerciseByIndex(gIdx);
-        if (built) {
+        if (built && pushUniqueExercise(built.exercise)) {
           pickedGlobalIdxSet.add(gIdx);
           pickedGeneratedIndices.push(gIdx);
-          selectedExercises.push(built.exercise);
+          usedBlockIds.add(block.id);
         }
       }
     }
@@ -562,39 +672,19 @@ export function createNonRepeatingSession(options: {
 
   if (currentResponseCount < desiredResponseCount) {
     const neededResponses = Math.min(count, selectedExercises.length + (desiredResponseCount - currentResponseCount));
-    tryPickFromBlockList(responseBlocks, neededResponses);
+    tryPickFromBlockList(responseBlocks, neededResponses, true);
     currentResponseCount = selectedExercises.filter((e) => e.type === 'response').length;
   }
 
-  // Pick from distinct blocks first for maximum scenario variety
-  tryPickFromBlockList(allShuffledBlocks, count);
+  // Pick strictly from unused blocks first so no two questions share the same template skeleton
+  tryPickFromBlockList(allShuffledBlocks, count, true);
 
-  // If still short (e.g. count > number of eligible blocks), keep drawing unseen items from blocks
-  let extraRounds = 0;
-  while (selectedExercises.length < count && extraRounds < 8) {
-    const prevLen = selectedExercises.length;
-    tryPickFromBlockList(shuffleArray(eligibleBlocks, rng), count);
-    if (selectedExercises.length === prevLen) break;
-    extraRounds++;
-  }
-
-  // Last-resort fallback only if the user literally exhausted every unseen item in this scope
-  if (selectedExercises.length < count) {
-    const fallbackBlocks = shuffleArray(eligibleBlocks, rng);
-    let guard = 0;
-    while (selectedExercises.length < count && guard < 100) {
-      const b = fallbackBlocks[guard % fallbackBlocks.length];
-      const gIdx = b.startIndex + Math.floor(rng() * b.count);
-      if (!pickedGlobalIdxSet.has(gIdx)) {
-        const built = getGeneratedExerciseByIndex(gIdx);
-        if (built) {
-          pickedGlobalIdxSet.add(gIdx);
-          pickedGeneratedIndices.push(gIdx);
-          selectedExercises.push(built.exercise);
-        }
-      }
-      guard++;
-    }
+  // Fill any remaining slots (including after exhausting finite pools) seamlessly from the unbounded infinite generator
+  let infiniteSafety = 0;
+  while (selectedExercises.length < count && infiniteSafety < count * 6) {
+    const needResp = selectedExercises.filter((e) => e.type === 'response').length < desiredResponseCount;
+    generateNextInfinite(needResp ? 'response' : undefined);
+    infiniteSafety++;
   }
 
   const randomizedExercises = shuffleArray(selectedExercises, rng).map((ex) =>
@@ -602,7 +692,7 @@ export function createNonRepeatingSession(options: {
   );
   const derivedVocabulary = deriveSessionVocabulary({
     exercises: randomizedExercises,
-    stages,
+    stages: activeStages,
     topic,
     fallbackVocabulary: baseLesson.vocabulary,
     maxItems: 5,
@@ -616,21 +706,39 @@ export function createNonRepeatingSession(options: {
     },
     pickedStaticIds,
     pickedGeneratedIndices,
+    pickedInfiniteCount,
+    nextInfiniteSeedCursor: cursor,
   };
 }
 
 export function markSessionExercisesSeen(
   progress: UserProgress,
   staticIds: readonly string[],
-  generatedIndices: readonly number[]
+  generatedIndices: readonly number[],
+  infiniteCount = 0,
+  nextInfiniteSeedCursor?: number
 ): UserProgress {
-  if (staticIds.length === 0 && generatedIndices.length === 0) return progress;
+  if (
+    staticIds.length === 0 &&
+    generatedIndices.length === 0 &&
+    infiniteCount === 0 &&
+    nextInfiniteSeedCursor === undefined
+  ) {
+    return progress;
+  }
   const staticSet = new Set(progress.seenStaticIds ?? []);
   for (const id of staticIds) staticSet.add(id);
+  const prevCursor = progress.infiniteSeedCursor ?? 0;
+  const resolvedCursor =
+    nextInfiniteSeedCursor !== undefined
+      ? Math.max(prevCursor, nextInfiniteSeedCursor)
+      : prevCursor + infiniteCount;
   return {
     ...progress,
     seenStaticIds: Array.from(staticSet),
     seenGenBitset: markGeneratedIndicesSeen(progress.seenGenBitset ?? '', generatedIndices),
+    infiniteSeedCursor: resolvedCursor,
+    practicedInfiniteCount: (progress.practicedInfiniteCount ?? 0) + Math.max(0, infiniteCount),
   };
 }
 
@@ -655,7 +763,7 @@ export function createRandomDailyMix(
   count = 5,
   rng: () => number = Math.random,
   topic: ConversationTopic = 'all',
-  progress?: Pick<UserProgress, 'seenStaticIds' | 'seenGenBitset'>
+  progress?: Pick<UserProgress, 'seenStaticIds' | 'seenGenBitset' | 'infiniteSeedCursor'>
 ): NonRepeatingSessionResult & { exercises: Exercise[]; recommendedSpeed: PlaybackSpeed } {
   const activeStages = unlockedStages.length > 0 ? unlockedStages : (['A1'] as StageId[]);
   const lessonsInStages = LESSONS.filter((l) => activeStages.includes(l.stageId));
@@ -679,7 +787,7 @@ export function createRandomDailyMix(
     all: {
       titleZh: '綜合實戰對話聽力',
       titleEn: 'Daily Chat & Sales Mix',
-      scenarioZh: '從「跟外國人聊天」與「銷售商品」題庫中抽出全新不重複對話。',
+      scenarioZh: '從「跟外國人聊天」與「銷售商品」無限題庫中抽出全新不重複對話。',
     },
     chat: {
       titleZh: '跟外國人聊天實戰',
@@ -714,6 +822,7 @@ export function createRandomDailyMix(
     count,
     seenStaticIds: progress?.seenStaticIds ?? [],
     seenGenBitset: progress?.seenGenBitset ?? '',
+    infiniteSeedCursor: progress?.infiniteSeedCursor ?? 0,
     includeStaticPool: staticPool,
     rng,
   });
@@ -760,6 +869,17 @@ export function findExerciseById(id: string): {
         exercise: res.exercise,
       };
     }
+  }
+  if (id.startsWith('inf-')) {
+    return resolveInfiniteExerciseById(id);
+  }
+  const flex = FLEXIBLE_SCENARIOS.find((entry) => entry.exercise.id === id);
+  if (flex) {
+    return {
+      stageId: flex.stageId,
+      lessonTitleZh: flex.exercise.topic === 'sales' ? '情境銷售實戰' : '情境對話實戰',
+      exercise: flex.exercise,
+    };
   }
   return null;
 }

@@ -83,8 +83,8 @@ export function SpeakerWaveIndicator({
   showBars = true,
   iconClassName = 'w-4 h-4',
 }: SpeakerWaveIndicatorProps) {
-  const barColor = inverted ? 'bg-white' : 'bg-[#2563EB]';
-  const ringBorder = inverted ? 'border-white/75' : 'border-[#2563EB]/60';
+  const barColor = inverted ? 'bg-white' : 'bg-[#2B6CE6]';
+  const ringBorder = inverted ? 'border-white/75' : 'border-[#3B82F6]/65';
 
   return (
     <span className="inline-flex items-center gap-1.5 shrink-0">

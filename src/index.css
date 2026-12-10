@@ -15,8 +15,8 @@
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #F3F4F6;
-    color: #111827;
+    background-color: #E9F1FA;
+    color: #132238;
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
@@ -38,13 +38,117 @@
   text-wrap: balance;
 }
 
+/* Airy desktop presentation canvas with faint topographic contour lines (no airplanes) */
+.ef-sky-backdrop {
+  background-color: #E8F0F9;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(168, 206, 250, 0.55) 0%, rgba(232, 240, 249, 0) 48%),
+    radial-gradient(circle at 86% 84%, rgba(186, 218, 252, 0.48) 0%, rgba(232, 240, 249, 0) 46%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' viewBox='0 0 480 480' fill='none'%3E%3Cg stroke='%2399BBE6' stroke-opacity='0.26' stroke-width='1'%3E%3Cpath d='M-40 90 C 60 30, 170 150, 280 95 C 370 50, 440 120, 520 75'/%3E%3Cpath d='M-40 165 C 85 110, 190 225, 315 170 C 405 130, 460 190, 520 155'/%3E%3Cpath d='M-40 245 C 70 195, 205 305, 325 250 C 410 210, 465 265, 520 230'/%3E%3Cpath d='M-40 330 C 90 280, 195 390, 330 335 C 420 295, 470 350, 520 320'/%3E%3Cpath d='M-40 415 C 80 365, 210 465, 340 415 C 425 385, 475 430, 520 400'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: cover, cover, 480px 480px;
+}
+
+/* Mobile shell sky-to-mist daylight gradient canvas */
+.ef-shell-canvas {
+  background: linear-gradient(
+    180deg,
+    #B6D6FA 0%,
+    #D6E8FD 22%,
+    #ECF4FD 52%,
+    #F6FAFE 100%
+  );
+}
+
+/* Signature frosted glass card surface */
+.ef-glass-card {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 10px 28px -14px rgba(30, 64, 175, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Signature luminous cerulean frosted glass hero banner */
+.ef-glass-hero-sky {
+  background: linear-gradient(
+    145deg,
+    rgba(66, 133, 244, 0.92) 0%,
+    rgba(50, 114, 232, 0.9) 55%,
+    rgba(88, 152, 248, 0.9) 100%
+  );
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 16px 34px -14px rgba(37, 99, 235, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* Soft sky inset well inside frosted cards */
+.ef-inset-well {
+  background: rgba(235, 244, 254, 0.82);
+  border: 1px solid rgba(203, 224, 249, 0.8);
+}
+
+/* Circular frosted glass icon button */
+.ef-glass-icon-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 14px -4px rgba(37, 99, 235, 0.16);
+}
+
+/* Frosted pill segmented control track */
+.ef-segmented-track {
+  background: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+}
+
+/* Primary cerulean gradient pill CTA */
+.ef-primary-pill-cta {
+  background: linear-gradient(90deg, #478CF7 0%, #2B6CE6 100%);
+  color: #FFFFFF;
+  box-shadow:
+    0 10px 24px -8px rgba(43, 108, 230, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.ef-primary-pill-cta:hover:not(:disabled) {
+  background: linear-gradient(90deg, #3B82F6 0%, #225FD4 100%);
+}
+
+/* Midnight navy pill CTA (inspired by Screen 05 primary dark action pill) */
+.ef-dark-pill-cta {
+  background: linear-gradient(180deg, #192942 0%, #0F1A2E 100%);
+  color: #FFFFFF;
+  box-shadow:
+    0 10px 24px -10px rgba(15, 26, 46, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.ef-dark-pill-cta:hover:not(:disabled) {
+  background: linear-gradient(180deg, #213657 0%, #14223B 100%);
+}
+
+.ef-dark-pill-cta:disabled {
+  background: #DCE7F5;
+  color: #6B82A0;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 /* Subtle custom scrollbar inside 412px mobile frame */
 .app-scroll-shell::-webkit-scrollbar {
   width: 4px;
 }
 
 .app-scroll-shell::-webkit-scrollbar-thumb {
-  background-color: #D1D5DB;
+  background-color: rgba(148, 179, 218, 0.55);
   border-radius: 9999px;
 }
 
@@ -64,12 +168,12 @@
 @media (hover: hover) {
   .ef-pressable:hover:not(:disabled) {
     transform: translate3d(0, -1.5px, 0);
-    box-shadow: 0 6px 16px -6px rgba(17, 24, 39, 0.1);
+    box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.18);
   }
 }
 
 .ef-pressable:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.96);
   transition-duration: 90ms;
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   box-shadow: none;

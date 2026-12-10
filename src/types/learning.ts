@@ -8,7 +8,20 @@ export type AccentType = 'en-US';
 
 export type PlaybackSpeed = 0.7 | 0.85 | 1.0 | 1.2;
 
-export type AppView = 'roadmap' | 'lesson' | 'vocabulary' | 'review' | 'stats';
+export type AppView = 'roadmap' | 'lesson' | 'vocabulary' | 'phrases' | 'review' | 'stats';
+
+export interface PhraseItem {
+  id: string;
+  phrase: string;
+  phoneticHint: string;
+  meaningZh: string;
+  usageNoteZh: string;
+  exampleEn: string;
+  exampleZh: string;
+  stageId: StageId;
+  topic: Exclude<ConversationTopic, 'all'>;
+  isSlang?: boolean;
+}
 
 export interface VocabularyItem {
   id: string;
@@ -131,12 +144,16 @@ export interface UserProgress {
   completedLessons: Record<string, LessonCompletionRecord>;
   mistakeExerciseIds: string[];
   masteredVocabIds: string[];
+  masteredPhraseIds?: string[];
   totalListeningClipsPlayed: number;
   preferredSpeed: PlaybackSpeed;
   speedCustomized?: boolean;
   preferredAccent: AccentType;
+  preferredVoiceURI?: string;
   soundEffectsEnabled: boolean;
   preferredTopic?: ConversationTopic;
   seenStaticIds: string[];
   seenGenBitset: string;
+  infiniteSeedCursor?: number;
+  practicedInfiniteCount?: number;
 }

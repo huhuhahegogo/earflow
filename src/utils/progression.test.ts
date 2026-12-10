@@ -6,6 +6,13 @@ import {
   TOTAL_GENERATED_QUESTIONS,
 } from '../data/conversationBank';
 import { ALL_VOCABULARY, EXTRA_EXERCISES_BY_STAGE, LESSONS } from '../data/curriculum';
+import { FLEXIBLE_SCENARIOS } from '../data/flexibleScenarios';
+import {
+  generateInfiniteExercise,
+  mixInfiniteSeed,
+  parseInfiniteExerciseId,
+} from '../data/infiniteGenerator';
+import { PHRASES_BANK } from '../data/phrases';
 import {
   calculateLessonXp,
   calculateStars,
@@ -18,6 +25,7 @@ import {
   deriveSessionVocabulary,
   evaluateExerciseAnswer,
   findExerciseById,
+  formatQuestionBankTotal,
   formatSpeed,
   getNextRecommendedLesson,
   getPracticedUniqueQuestionCount,
@@ -29,7 +37,7 @@ import {
   recordLessonCompletion,
   unlockStageManually,
 } from './progression';
-import { shouldSpeakOptionText } from './speech';
+import { scoreEnglishVoice, shouldSpeakOptionText, splitIntoNaturalClauses } from './speech';
 
 test('createInitialProgress defaults playback speed to 1.0x and empty seen state', () => {
   const initial = createInitialProgress('2026-12-08');
@@ -133,7 +141,13 @@ test('re-entering sessions repeatedly never repeats any exercise ID or audio sen
       seenIds.add(ex.id);
       seenAudio.add(ex.audioText);
     }
-    progress = markSessionExercisesSeen(progress, res.pickedStaticIds, res.pickedGeneratedIndices);
+    progress = markSessionExercisesSeen(
+      progress,
+      res.pickedStaticIds,
+      res.pickedGeneratedIndices,
+      res.pickedInfiniteCount,
+      res.nextInfiniteSeedCursor
+    );
   }
 
   assert.equal(seenIds.size, 250);
@@ -214,7 +228,12 @@ test('createRandomizedLesson and createNonRepeatingSession generate valid random
     rng: seededRng,
   });
   assert.equal(session.lesson.exercises.length, 5);
-  assert.ok(session.pickedGeneratedIndices.length === 5);
+  assert.equal(
+    session.pickedStaticIds.length +
+      session.pickedGeneratedIndices.length +
+      session.pickedInfiniteCount,
+    5
+  );
 });
 
 test('recordLessonCompletion awards XP, updates streak, unlocks next stage, and tracks mistakes', () => {
@@ -362,4 +381,242 @@ test('shouldSpeakOptionText identifies English answer options and skips Chinese 
   assert.equal(shouldSpeakOptionText('她來自加拿大'), false);
   assert.equal(shouldSpeakOptionText('中杯冰拿鐵 (medium)'), false);
   assert.equal(shouldSpeakOptionText('   '), false);
+});
+
+test('createNonRepeatingSession avoids repeating the same template block within a session and resolves FLEXIBLE_SCENARIOS', () => {
+  let seed = 999;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  let progress = createInitialProgress();
+  progress = unlockStageManually(progress, 'C1');
+
+  for (let round = 0; round < 10; round++) {
+    const res = createRandomDailyMix(progress.unlockedStages, 5, rng, 'all', progress);
+    const blockIds = new Set<string>();
+    for (const gIdx of res.pickedGeneratedIndices) {
+      const matchBlock = GENERATED_BLOCKS.find(
+        (b) => gIdx >= b.startIndex && gIdx < b.startIndex + b.count
+      );
+      assert.ok(matchBlock, `Missing block for global index ${gIdx}`);
+      assert.equal(
+        blockIds.has(matchBlock.id),
+        false,
+        `Repeated template block ${matchBlock.id} inside a single session`
+      );
+      blockIds.add(matchBlock.id);
+    }
+    progress = markSessionExercisesSeen(
+      progress,
+      res.pickedStaticIds,
+      res.pickedGeneratedIndices,
+      res.pickedInfiniteCount,
+      res.nextInfiniteSeedCursor
+    );
+  }
+
+  for (const entry of FLEXIBLE_SCENARIOS) {
+    const resolved = findExerciseById(entry.exercise.id);
+    assert.ok(resolved, `findExerciseById failed for flexible scenario ${entry.exercise.id}`);
+    assert.equal(resolved.stageId, entry.stageId);
+  }
+});
+
+test('expanded FLEXIBLE_SCENARIOS bank has 50+ unique, answerable, non-templated exercises across A1-C1', () => {
+  assert.ok(FLEXIBLE_SCENARIOS.length >= 50, `Expected >= 50 flexible scenarios, got ${FLEXIBLE_SCENARIOS.length}`);
+  const seenIds = new Set<string>();
+  const seenAudio = new Set<string>();
+
+  for (const entry of FLEXIBLE_SCENARIOS) {
+    const ex = entry.exercise;
+    assert.equal(seenIds.has(ex.id), false, `Duplicate flexible ID ${ex.id}`);
+    seenIds.add(ex.id);
+    assert.equal(seenAudio.has(ex.audioText.toLowerCase()), false, `Duplicate audioText in ${ex.id}`);
+    seenAudio.add(ex.audioText.toLowerCase());
+    assert.ok(ex.translationZh.trim().length > 2, `Missing translationZh in ${ex.id}`);
+
+    if (ex.type === 'response') {
+      assert.equal(ex.options.length, 4, `Expected 4 options in ${ex.id}`);
+      assert.equal(evaluateExerciseAnswer(ex, ex.correctIndex), true);
+      assert.equal(evaluateExerciseAnswer(ex, ex.expectedBlankAnswer), true);
+    } else if (ex.type === 'choice') {
+      assert.equal(ex.options.length, 4, `Expected 4 options in ${ex.id}`);
+      assert.equal(evaluateExerciseAnswer(ex, ex.correctIndex), true);
+    } else if (ex.type === 'dictation') {
+      assert.ok(ex.promptSentence.includes('___'), `Missing ___ in ${ex.id}`);
+      assert.equal(evaluateExerciseAnswer(ex, ex.expectedAnswer), true);
+    } else if (ex.type === 'builder') {
+      assert.equal(ex.scrambledTokens.length, ex.expectedTokens.length, `Token length mismatch in ${ex.id}`);
+      assert.equal(evaluateExerciseAnswer(ex, ex.expectedTokens), true);
+    }
+  }
+});
+
+test('scoreEnglishVoice ranks natural neural voices highest and rejects robotic/novelty voices', () => {
+  const neural = scoreEnglishVoice({
+    name: 'Microsoft Aria Online (Natural) - English (United States)',
+    lang: 'en-US',
+    localService: false,
+  });
+  const google = scoreEnglishVoice({
+    name: 'Google US English',
+    lang: 'en-US',
+    localService: false,
+  });
+  const basic = scoreEnglishVoice({
+    name: 'English (America)',
+    lang: 'en-US',
+    localService: true,
+  });
+  const robotic = scoreEnglishVoice({
+    name: 'Zarvox',
+    lang: 'en-US',
+    localService: true,
+  });
+  const nonEnglish = scoreEnglishVoice({
+    name: 'Microsoft HsiaoChen Online (Natural)',
+    lang: 'zh-TW',
+    localService: false,
+  });
+
+  assert.ok(neural > google, `Expected neural (${neural}) > google (${google})`);
+  assert.ok(google > basic, `Expected google (${google}) > basic (${basic})`);
+  assert.equal(robotic, -1);
+  assert.equal(nonEnglish, -1);
+});
+
+test('splitIntoNaturalClauses keeps short utterances intact and splits multi-clause sentences cleanly', () => {
+  assert.deepEqual(splitIntoNaturalClauses('Mind if I sit in this empty chair?'), [
+    'Mind if I sit in this empty chair?',
+  ]);
+  const clauses = splitIntoNaturalClauses(
+    "Everyone hyped up that new sci-fi movie, so I went last night—honestly, the ending felt super rushed."
+  );
+  assert.equal(clauses.length, 2);
+  assert.equal(clauses[0], 'Everyone hyped up that new sci-fi movie, so I went last night—');
+  assert.equal(clauses[1], 'honestly, the ending felt super rushed.');
+});
+
+test('PHRASES_BANK has unique IDs, complete metadata, and balanced chat and sales coverage', () => {
+  assert.ok(PHRASES_BANK.length >= 30);
+  const seen = new Set<string>();
+  let chatCount = 0;
+  let salesCount = 0;
+
+  for (const item of PHRASES_BANK) {
+    assert.equal(seen.has(item.id), false, `Duplicate phrase ID ${item.id}`);
+    seen.add(item.id);
+    assert.ok(item.phrase.trim().length > 0);
+    assert.ok(item.phoneticHint.trim().length > 0);
+    assert.ok(item.meaningZh.trim().length > 0);
+    assert.ok(item.usageNoteZh.trim().length > 0);
+    assert.ok(item.exampleEn.trim().length > 0);
+    assert.ok(item.exampleZh.trim().length > 0);
+    if (item.topic === 'chat') chatCount++;
+    if (item.topic === 'sales') salesCount++;
+  }
+
+  assert.ok(chatCount >= 12, `Expected >= 12 chat phrases, got ${chatCount}`);
+  assert.ok(salesCount >= 12, `Expected >= 12 sales phrases, got ${salesCount}`);
+});
+
+test('question bank reports unbounded infinity and procedural infinite generator covers all stages, topics, and types cleanly', () => {
+  assert.equal(getTotalQuestionBankCount(), Number.POSITIVE_INFINITY);
+  assert.equal(formatQuestionBankTotal(), '∞');
+
+  const stages = ['A1', 'A2', 'B1', 'B2', 'C1'] as const;
+  const topics = ['chat', 'sales'] as const;
+  const types = ['response', 'choice', 'dictation', 'builder'] as const;
+
+  let cursor = 0;
+  for (const stageId of stages) {
+    for (const topic of topics) {
+      for (const exerciseType of types) {
+        const seed = mixInfiniteSeed(cursor++, 42);
+        const generated = generateInfiniteExercise({ stageId, topic, exerciseType, seed });
+        const ex = generated.exercise;
+        assert.ok(ex.id.startsWith(`inf-${stageId}-${topic}-${exerciseType}-`));
+        assert.ok(ex.audioText.length > 8);
+        assert.ok(ex.translationZh.trim().length > 4);
+
+        const parsed = parseInfiniteExerciseId(ex.id);
+        assert.ok(parsed);
+        assert.equal(parsed.stageId, stageId);
+        assert.equal(parsed.topic, topic);
+        assert.equal(parsed.exerciseType, exerciseType);
+
+        // Reversible Mistake Review lookup reconstructs identical exercise
+        const resolved = findExerciseById(ex.id);
+        assert.ok(resolved);
+        assert.equal(resolved.stageId, stageId);
+        assert.equal(resolved.exercise.audioText, ex.audioText);
+
+        if (ex.type === 'choice') {
+          assert.equal(new Set(ex.options).size, 4);
+          assert.equal(evaluateExerciseAnswer(ex, ex.correctIndex), true);
+        } else if (ex.type === 'response') {
+          assert.equal(new Set(ex.options.map((o) => o.textEn)).size, 4);
+          assert.equal(evaluateExerciseAnswer(ex, ex.correctIndex), true);
+          assert.equal(evaluateExerciseAnswer(ex, ex.expectedBlankAnswer), true);
+        } else if (ex.type === 'dictation') {
+          assert.ok(ex.promptSentence.includes('___'));
+          assert.equal(new Set(ex.wordBank).size, 6);
+          assert.equal(evaluateExerciseAnswer(ex, ex.expectedAnswer), true);
+        } else if (ex.type === 'builder') {
+          assert.equal(ex.scrambledTokens.length, ex.expectedTokens.length);
+          assert.equal(evaluateExerciseAnswer(ex, ex.expectedTokens), true);
+        }
+      }
+    }
+  }
+});
+
+test('sessions remain infinitely non-repeating even when all finite curated and template pools are exhausted', () => {
+  // Mark every static ID and every generated template index as already seen
+  const allStaticIds: string[] = [];
+  for (const l of LESSONS) for (const e of l.exercises) allStaticIds.push(e.id);
+  for (const st of ['A1', 'A2', 'B1', 'B2', 'C1'] as const) {
+    for (const e of EXTRA_EXERCISES_BY_STAGE[st]) allStaticIds.push(e.id);
+  }
+  for (const f of FLEXIBLE_SCENARIOS) allStaticIds.push(f.exercise.id);
+
+  const allGenIndices = Array.from({ length: TOTAL_GENERATED_QUESTIONS }, (_, i) => i);
+  let progress = createInitialProgress();
+  progress = unlockStageManually(progress, 'C1');
+  progress = markSessionExercisesSeen(progress, allStaticIds, allGenIndices);
+
+  const baselineCount = getPracticedUniqueQuestionCount(progress);
+  let seed = 7777;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  const seenInfiniteIds = new Set<string>();
+  const seenInfiniteAudio = new Set<string>();
+
+  for (let round = 0; round < 20; round++) {
+    const res = createRandomDailyMix(progress.unlockedStages, 5, rng, 'all', progress);
+    assert.equal(res.lesson.exercises.length, 5);
+    assert.equal(res.pickedInfiniteCount, 5);
+    for (const ex of res.lesson.exercises) {
+      assert.ok(ex.id.startsWith('inf-'), `Expected inf- ID after finite exhaustion, got ${ex.id}`);
+      assert.equal(seenInfiniteIds.has(ex.id), false, `Repeated infinite ID ${ex.id}`);
+      assert.equal(seenInfiniteAudio.has(ex.audioText), false, `Repeated infinite audio "${ex.audioText}"`);
+      seenInfiniteIds.add(ex.id);
+      seenInfiniteAudio.add(ex.audioText);
+    }
+    progress = markSessionExercisesSeen(
+      progress,
+      res.pickedStaticIds,
+      res.pickedGeneratedIndices,
+      res.pickedInfiniteCount,
+      res.nextInfiniteSeedCursor
+    );
+  }
+
+  assert.equal(seenInfiniteIds.size, 100);
+  assert.equal(getPracticedUniqueQuestionCount(progress), baselineCount + 100);
 });

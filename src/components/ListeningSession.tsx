@@ -290,83 +290,85 @@ export function ListeningSession({
 
     return (
       <div className="ef-view-enter flex-1 flex flex-col justify-between min-h-0">
-        <main className="px-4 py-5 space-y-5">
+        <main className="px-4 py-4 space-y-5">
           <section
             style={{ '--stagger-index': 0 } as CSSProperties}
-            className="ef-stagger-item bg-white border border-[#E5E7EB] rounded-[16px] p-5 space-y-5"
+            className="ef-stagger-item ef-glass-card rounded-[26px] overflow-hidden"
           >
-            <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#E5E7EB]">
+            <div className="bg-gradient-to-br from-[#3E84F4] via-[#2E70E8] to-[#569BF9] text-white px-5 py-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-[#2563EB]">
+                <p className="text-xs font-medium text-white/85">
                   {isReviewMode ? '錯題複習完成' : `${stageInfo?.cefrLabel ?? lesson.stageId} · 課程結算`}
                 </p>
-                <h1 className="mt-1 font-display text-xl font-bold text-[#111827] leading-snug">
+                <h1 className="mt-1 font-display text-xl font-bold text-white leading-snug">
                   {lesson.titleZh}
                 </h1>
-                <p className="mt-0.5 text-xs text-[#6B7280]">{lesson.titleEn}</p>
+                <p className="mt-0.5 text-xs text-white/80">{lesson.titleEn}</p>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0" aria-label={`獲得 ${summary.stars} 顆星`}>
+              <div className="flex items-center gap-1 shrink-0 pt-1" aria-label={`獲得 ${summary.stars} 顆星`}>
                 {[1, 2, 3].map((idx) => (
                   <Star
                     key={idx}
                     style={{ animationDelay: `${idx * 100}ms` }}
                     className={`w-5 h-5 ${
                       idx <= summary.stars
-                        ? 'ef-correct-pop fill-amber-400 text-amber-500'
-                        : 'text-[#E5E7EB]'
+                        ? 'ef-correct-pop fill-amber-300 text-amber-300'
+                        : 'text-white/30'
                     }`}
                   />
                 ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] p-3 text-center">
-                <div className="text-[11px] text-[#6B7280]">正確率</div>
-                <div className="mt-1 text-lg font-bold text-[#111827] font-mono tabular-nums">
-                  <CountUpNumber value={summary.accuracy} format={(v) => `${v}%`} />
+            <div className="p-4 space-y-3.5">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="ef-inset-well rounded-[16px] p-3 text-center">
+                  <div className="text-[11px] text-[#566D8A]">正確率</div>
+                  <div className="mt-1 text-lg font-bold text-[#132238] font-mono tabular-nums">
+                    <CountUpNumber value={summary.accuracy} format={(v) => `${v}%`} />
+                  </div>
+                  <div className="text-[11px] text-[#566D8A] font-mono tabular-nums">
+                    {correctIds.length}/{totalExercises} 題
+                  </div>
                 </div>
-                <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
-                  {correctIds.length}/{totalExercises} 題
+
+                <div className="ef-inset-well rounded-[16px] p-3 text-center">
+                  <div className="text-[11px] text-[#566D8A]">獲得 XP</div>
+                  <div className="mt-1 text-lg font-bold text-[#2563EB] font-mono tabular-nums">
+                    <CountUpNumber value={summary.earnedXp} format={(v) => `+${v}`} />
+                  </div>
+                  <div className="text-[11px] text-[#566D8A]">經驗值</div>
+                </div>
+
+                <div className="ef-inset-well rounded-[16px] p-3 text-center">
+                  <div className="text-[11px] text-[#566D8A]">狀態</div>
+                  <div className="mt-1 text-sm font-semibold text-[#059669] flex items-center justify-center gap-1">
+                    <Award className="w-4 h-4 shrink-0" />
+                    <span>{summary.accuracy >= 80 ? '優秀' : '完成'}</span>
+                  </div>
+                  <div className="text-[11px] text-[#566D8A]">
+                    {incorrectIds.length > 0 ? `${incorrectIds.length} 題待複習` : '全數精熟'}
+                  </div>
                 </div>
               </div>
 
-              <div className="bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] p-3 text-center">
-                <div className="text-[11px] text-[#6B7280]">獲得 XP</div>
-                <div className="mt-1 text-lg font-bold text-[#2563EB] font-mono tabular-nums">
-                  <CountUpNumber value={summary.earnedXp} format={(v) => `+${v}`} />
+              {unlockedStageObj && (
+                <div className="ef-feedback-enter rounded-[16px] bg-[#EDF5FF] border border-[#60A5FA] p-3.5">
+                  <div className="text-xs font-semibold text-[#2563EB]">解鎖進階階段</div>
+                  <div className="mt-0.5 text-sm font-medium text-[#132238]">
+                    已開啟 0{unlockedStageObj.order}. {unlockedStageObj.titleZh}（{unlockedStageObj.cefrLabel}）
+                  </div>
                 </div>
-                <div className="text-[11px] text-[#6B7280]">經驗值</div>
-              </div>
-
-              <div className="bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] p-3 text-center">
-                <div className="text-[11px] text-[#6B7280]">狀態</div>
-                <div className="mt-1 text-sm font-semibold text-[#059669] flex items-center justify-center gap-1">
-                  <Award className="w-4 h-4 shrink-0" />
-                  <span>{summary.accuracy >= 80 ? '優秀' : '完成'}</span>
-                </div>
-                <div className="text-[11px] text-[#6B7280]">
-                  {incorrectIds.length > 0 ? `${incorrectIds.length} 題待複習` : '全數精熟'}
-                </div>
-              </div>
+              )}
             </div>
-
-            {unlockedStageObj && (
-              <div className="ef-feedback-enter rounded-[12px] bg-[#FAFAFA] border border-[#2563EB] p-3.5">
-                <div className="text-xs font-semibold text-[#2563EB]">解鎖進階階段</div>
-                <div className="mt-0.5 text-sm font-medium text-[#111827]">
-                  已開啟 0{unlockedStageObj.order}. {unlockedStageObj.titleZh}（{unlockedStageObj.cefrLabel}）
-                </div>
-              </div>
-            )}
           </section>
 
           {lesson.vocabulary.length > 0 && (
             <section className="space-y-3">
               <h2
                 style={{ '--stagger-index': 1 } as CSSProperties}
-                className="ef-stagger-item font-display text-sm font-semibold text-[#111827] px-1"
+                className="ef-stagger-item font-display text-sm font-bold text-[#132238] px-1"
               >
                 本課重點詞彙複習
               </h2>
@@ -377,20 +379,20 @@ export function ListeningSession({
                     <div
                       key={vocab.id}
                       style={{ '--stagger-index': idx + 2 } as CSSProperties}
-                      className="ef-stagger-item bg-white border border-[#E5E7EB] rounded-[16px] p-4 flex items-center justify-between gap-3"
+                      className="ef-stagger-item ef-glass-card rounded-[20px] p-4 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="text-[22px] font-bold text-[#111827] leading-tight">
+                        <div className="text-[22px] font-bold text-[#132238] leading-tight">
                           {vocab.word}
                         </div>
-                        <div className="mt-1 text-xs text-[#6B7280] leading-relaxed">
+                        <div className="mt-1 text-xs text-[#566D8A] leading-relaxed">
                           <span className="font-mono">{vocab.phonetic}</span>
                           <span> · {vocab.partOfSpeech}</span>
                           {vocab.isSlang && (
-                            <span className="text-[#2563EB] font-medium"> · 美式俚語</span>
+                            <span className="text-[#2563EB] font-semibold"> · 美式俚語</span>
                           )}
                         </div>
-                        <div className="mt-0.5 text-sm font-medium text-[#111827]">
+                        <div className="mt-0.5 text-sm font-medium text-[#132238]">
                           {vocab.meaningZh}
                         </div>
                       </div>
@@ -398,10 +400,10 @@ export function ListeningSession({
                         type="button"
                         onClick={() => handleSpeakText(vocab.id, vocab.word)}
                         aria-label={`朗讀單字 ${vocab.word}`}
-                        className={`ef-pressable min-w-[44px] min-h-[44px] rounded-[12px] border flex items-center justify-center shrink-0 ${
+                        className={`ef-pressable min-w-[44px] min-h-[44px] rounded-full border flex items-center justify-center shrink-0 ${
                           isPlaying
-                            ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                            : 'bg-[#FAFAFA] hover:bg-[#F3F4F6] border-[#E5E7EB] text-[#2563EB]'
+                            ? 'ef-primary-pill-cta border-transparent text-white'
+                            : 'bg-[#EDF5FF] hover:bg-[#DCEBFC] border-[#CBE0F8] text-[#2563EB]'
                         }`}
                       >
                         <SpeakerWaveIndicator
@@ -419,12 +421,12 @@ export function ListeningSession({
         </main>
 
         {/* Bottom Thumb Action Dock */}
-        <div className="sticky bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-4 py-3.5 space-y-2.5">
+        <div className="sticky bottom-0 z-30 bg-white/84 backdrop-blur-xl border-t border-white/90 shadow-[0_-8px_24px_-12px_rgba(30,64,175,0.14)] px-4 py-3.5 space-y-2.5">
           {nextLesson && !isReviewMode && (
             <button
               type="button"
               onClick={() => onStartLesson(nextLesson)}
-              className="ef-pressable w-full h-12 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+              className="ef-pressable ef-primary-pill-cta w-full h-12 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <span>下一課：{nextLesson.titleZh}</span>
               <ArrowRight className="w-4 h-4" />
@@ -435,14 +437,14 @@ export function ListeningSession({
             <button
               type="button"
               onClick={onExit}
-              className="ef-pressable min-h-[46px] px-3 text-xs font-medium text-[#6B7280] bg-[#FAFAFA] border border-[#E5E7EB] hover:text-[#111827] rounded-[12px]"
+              className="ef-pressable min-h-[46px] px-3 text-xs font-semibold text-[#526885] bg-white/85 border border-[#D4E4F8] hover:text-[#132238] rounded-full"
             >
               返回課程路線
             </button>
             <button
               type="button"
               onClick={() => onStartLesson(lesson)}
-              className="ef-pressable min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-[#111827] bg-white border border-[#E5E7EB] hover:bg-[#FAFAFA] rounded-[12px]"
+              className="ef-pressable min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-[#132238] bg-[#EDF5FF] border border-[#BFDBFE] hover:bg-[#DCEBFC] rounded-full"
             >
               <RotateCcw className="w-3.5 h-3.5 text-[#2563EB]" />
               <span>再練一組新題目</span>
@@ -471,16 +473,16 @@ export function ListeningSession({
             setQuestionSlidePhase('idle');
           }
         }}
-        className={`px-4 py-5 space-y-5 ${questionSlideClass}`}
+        className={`px-4 py-4 space-y-4 ${questionSlideClass}`}
       >
         {/* Top Meta + Secondary Tool Icons (tucked in top-right) */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 px-0.5">
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[#2563EB]">
               {isReviewMode ? '錯題重練' : stageInfo?.id ?? lesson.stageId} ·{' '}
               {EXERCISE_TYPE_LABELS[currentExercise.type]}
             </div>
-            <p className="mt-0.5 text-xs text-[#6B7280] truncate">
+            <p className="mt-0.5 text-xs text-[#526885] truncate">
               {currentExercise.instructionZh}
             </p>
           </div>
@@ -490,7 +492,7 @@ export function ListeningSession({
               type="button"
               onClick={() => setMobileSheetTab('hint')}
               aria-label="字幕與提示"
-              className="ef-pressable w-9 h-9 rounded-[12px] border border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+              className="ef-pressable ef-glass-icon-btn w-9 h-9 rounded-full text-[#4F6480] hover:text-[#132238] flex items-center justify-center"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
@@ -499,7 +501,7 @@ export function ListeningSession({
                 type="button"
                 onClick={() => setMobileSheetTab('vocab')}
                 aria-label="本課單字"
-                className="ef-pressable w-9 h-9 rounded-[12px] border border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+                className="ef-pressable ef-glass-icon-btn w-9 h-9 rounded-full text-[#4F6480] hover:text-[#132238] flex items-center justify-center"
               >
                 <BookOpen className="w-4 h-4" />
               </button>
@@ -509,7 +511,7 @@ export function ListeningSession({
                 type="button"
                 onClick={handleSkipToReveal}
                 aria-label="跳過看解答"
-                className="ef-pressable w-9 h-9 rounded-[12px] border border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+                className="ef-pressable ef-glass-icon-btn w-9 h-9 rounded-full text-[#4F6480] hover:text-[#132238] flex items-center justify-center"
               >
                 <SkipForward className="w-4 h-4" />
               </button>
@@ -532,12 +534,12 @@ export function ListeningSession({
             ref={feedbackRef}
             role="status"
             data-testid="answer-feedback-card"
-            className={`ef-feedback-enter bg-white rounded-[16px] border p-4 space-y-3 ${
+            className={`ef-feedback-enter ef-glass-card rounded-[22px] border-2 p-4 space-y-3 ${
               checkedResult === 'correct'
-                ? 'border-[#059669] ef-correct-pop'
+                ? 'border-[#10B981] ef-correct-pop'
                 : checkedResult === 'wrong'
-                ? 'border-[#DC2626] ef-wrong-shake'
-                : 'border-[#DC2626]'
+                ? 'border-[#EF4444] ef-wrong-shake'
+                : 'border-[#EF4444]'
             }`}
           >
             <div className="flex items-start gap-2 font-semibold text-sm">
@@ -557,19 +559,19 @@ export function ListeningSession({
               )}
             </div>
 
-            <div className="pt-3 border-t border-[#E5E7EB] space-y-2">
+            <div className="pt-3 border-t border-dashed border-[#CBE0F8] space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#6B7280]">
+                <span className="text-[11px] font-semibold text-[#566D8A]">
                   題目問的是什麼（原文與正確翻譯）
                 </span>
                 <button
                   type="button"
                   onClick={() => handleSpeakText('feedback-audio', currentExercise.audioText)}
                   aria-label="重聽題目原文"
-                  className={`ef-pressable inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded-[8px] shrink-0 ${
+                  className={`ef-pressable inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border rounded-full shrink-0 ${
                     speakingId === 'feedback-audio'
-                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                      : 'text-[#2563EB] bg-[#FAFAFA] border-[#E5E7EB]'
+                      ? 'ef-primary-pill-cta border-transparent text-white'
+                      : 'text-[#2563EB] bg-[#EDF5FF] border-[#CBE0F8]'
                   }`}
                 >
                   <SpeakerWaveIndicator
@@ -581,7 +583,7 @@ export function ListeningSession({
                   <span>重聽題目</span>
                 </button>
               </div>
-              <p className="text-[20px] font-bold text-[#111827] leading-[1.35]">
+              <p className="text-[20px] font-bold text-[#132238] leading-[1.35]">
                 {currentExercise.audioText}
               </p>
               <p className="text-[15px] font-semibold text-[#2563EB] leading-relaxed">
@@ -589,11 +591,11 @@ export function ListeningSession({
               </p>
               {currentExercise.type === 'response' &&
                 currentExercise.options[currentExercise.correctIndex]?.meaningZh && (
-                  <p className="text-[15px] text-[#111827] bg-[#FAFAFA] border border-[#E5E7EB] rounded-[10px] px-3 py-2 leading-relaxed">
+                  <p className="text-[15px] text-[#132238] ef-inset-well rounded-[14px] px-3 py-2 leading-relaxed">
                     建議回答意思：{currentExercise.options[currentExercise.correctIndex].meaningZh}
                   </p>
                 )}
-              <p className="text-xs text-[#6B7280] leading-relaxed pt-0.5">
+              <p className="text-xs text-[#566D8A] leading-relaxed pt-0.5">
                 技巧：{currentExercise.listeningTipZh}
               </p>
             </div>
@@ -601,11 +603,11 @@ export function ListeningSession({
         )}
 
         {/* Focal Interactive Exercise Card */}
-        <section className="bg-white border border-[#E5E7EB] rounded-[16px] p-5 space-y-4">
+        <section className="ef-glass-card rounded-[24px] p-5 space-y-4">
           {/* Exercise Type 1: Multiple Choice Comprehension */}
           {currentExercise.type === 'choice' && (
             <div className="space-y-4">
-              <h2 className="font-display text-lg font-bold text-[#111827] leading-snug">
+              <h2 className="font-display text-lg font-bold text-[#132238] leading-snug">
                 {currentExercise.questionZh}
               </h2>
               <div className="space-y-2.5">
@@ -615,22 +617,22 @@ export function ListeningSession({
                   const letter = ['A', 'B', 'C', 'D'][idx];
 
                   let buttonStyle =
-                    'bg-white border-[#E5E7EB] text-[#111827] hover:bg-[#FAFAFA]';
+                    'bg-white/80 border-[#DCE9F9] text-[#132238] hover:bg-white';
                   let feedbackAnim = '';
                   if (checkedResult !== null) {
                     if (isCorrectOption) {
-                      buttonStyle = 'bg-white border-[#059669] text-[#059669]';
+                      buttonStyle = 'bg-[#ECFDF5]/90 border-[#10B981] text-[#059669]';
                       if (checkedResult === 'correct') {
                         feedbackAnim = 'ef-correct-pop';
                       }
                     } else if (isSelected && !isCorrectOption) {
-                      buttonStyle = 'bg-white border-[#DC2626] text-[#DC2626]';
+                      buttonStyle = 'bg-[#FEF2F2]/90 border-[#EF4444] text-[#DC2626]';
                       feedbackAnim = 'ef-wrong-shake';
                     } else {
-                      buttonStyle = 'bg-[#FAFAFA] border-[#E5E7EB] text-[#6B7280] opacity-60';
+                      buttonStyle = 'bg-[#F4F8FD]/75 border-[#DCE9F9] text-[#647D9C] opacity-60';
                     }
                   } else if (isSelected) {
-                    buttonStyle = 'bg-[#FAFAFA] border-[#2563EB] text-[#111827] ring-1 ring-[#2563EB]';
+                    buttonStyle = 'bg-[#EDF5FF] border-[#3B82F6] text-[#132238] ring-1 ring-[#3B82F6]/60';
                   }
 
                   const canSpeakOption = shouldSpeakOptionText(optionText);
@@ -651,13 +653,13 @@ export function ListeningSession({
                           setSelectedChoice(idx);
                         }
                       }}
-                      className={`ef-pressable w-full min-h-[52px] px-4 py-3 text-left border rounded-[12px] flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${buttonStyle} ${feedbackAnim}`}
+                      className={`ef-pressable w-full min-h-[52px] px-3.5 py-3 text-left border rounded-[18px] flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${buttonStyle} ${feedbackAnim}`}
                     >
                       <span
-                        className={`w-7 h-7 rounded-[8px] text-xs font-mono font-semibold flex items-center justify-center shrink-0 transition-colors duration-150 ${
+                        className={`w-7 h-7 rounded-full text-xs font-mono font-semibold flex items-center justify-center shrink-0 transition-colors duration-150 ${
                           isSelected && checkedResult === null
-                            ? 'bg-[#2563EB] text-white'
-                            : 'bg-[#F3F4F6] text-[#6B7280]'
+                            ? 'bg-gradient-to-br from-[#478CF7] to-[#2563EB] text-white'
+                            : 'bg-[#EBF3FD] text-[#4E6480]'
                         }`}
                       >
                         {letter}
@@ -677,14 +679,14 @@ export function ListeningSession({
                 {checkedResult !== null ? (
                   <h2
                     data-testid="response-prompt-revealed"
-                    className="ef-view-enter font-display text-lg font-bold text-[#111827] leading-snug"
+                    className="ef-view-enter font-display text-lg font-bold text-[#132238] leading-snug"
                   >
                     {currentExercise.promptZh}
                   </h2>
                 ) : (
                   <h2
                     data-testid="response-prompt-neutral"
-                    className="font-display text-base font-bold text-[#111827] leading-snug"
+                    className="font-display text-base font-bold text-[#132238] leading-snug"
                   >
                     {responseMode === 'choice'
                       ? '先聽對方說什麼，點選回應會直接朗讀'
@@ -692,20 +694,20 @@ export function ListeningSession({
                   </h2>
                 )}
 
-                <div className="relative grid grid-cols-2 p-1 bg-[#F3F4F6] rounded-[12px]">
+                <div className="relative grid grid-cols-2 p-1 bg-[#EBF3FD] border border-[#D4E4F8] rounded-full">
                   <div
                     aria-hidden="true"
                     style={{ transform: `translate3d(${responseMode === 'choice' ? 0 : 100}%, 0, 0)` }}
-                    className="ef-spring-slider absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] bg-white border border-[#E5E7EB] rounded-[10px] pointer-events-none"
+                    className="ef-spring-slider absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] bg-white rounded-full shadow-[0_3px_10px_-3px_rgba(37,99,235,0.2)] pointer-events-none"
                   />
                   <button
                     type="button"
                     disabled={checkedResult !== null}
                     onClick={() => setResponseMode('choice')}
-                    className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-[10px] ${
+                    className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-full ${
                       responseMode === 'choice'
-                        ? 'text-[#111827] font-semibold'
-                        : 'text-[#6B7280] hover:text-[#111827]'
+                        ? 'text-[#132238] font-semibold'
+                        : 'text-[#526885] hover:text-[#132238]'
                     }`}
                   >
                     選項回答
@@ -714,10 +716,10 @@ export function ListeningSession({
                     type="button"
                     disabled={checkedResult !== null}
                     onClick={() => setResponseMode('typing')}
-                    className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-[10px] ${
+                    className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-full ${
                       responseMode === 'typing'
-                        ? 'text-[#111827] font-semibold'
-                        : 'text-[#6B7280] hover:text-[#111827]'
+                        ? 'text-[#132238] font-semibold'
+                        : 'text-[#526885] hover:text-[#132238]'
                     }`}
                   >
                     填空回答
@@ -733,22 +735,22 @@ export function ListeningSession({
                     const letter = ['A', 'B', 'C', 'D'][idx];
                     const optionSpeakKey = `${currentExercise.id}-opt-${idx}`;
 
-                    let cardStyle = 'bg-white border-[#E5E7EB] text-[#111827]';
+                    let cardStyle = 'bg-white/80 border-[#DCE9F9] text-[#132238] hover:bg-white';
                     let feedbackAnim = '';
                     if (checkedResult !== null) {
                       if (isCorrectOption) {
-                        cardStyle = 'bg-white border-[#059669] text-[#111827] ring-1 ring-[#059669]';
+                        cardStyle = 'bg-[#ECFDF5]/90 border-[#10B981] text-[#132238] ring-1 ring-[#10B981]';
                         if (checkedResult === 'correct') {
                           feedbackAnim = 'ef-correct-pop';
                         }
                       } else if (isSelected && !isCorrectOption) {
-                        cardStyle = 'bg-white border-[#DC2626] text-[#111827] ring-1 ring-[#DC2626]';
+                        cardStyle = 'bg-[#FEF2F2]/90 border-[#EF4444] text-[#132238] ring-1 ring-[#EF4444]';
                         feedbackAnim = 'ef-wrong-shake';
                       } else {
-                        cardStyle = 'bg-[#FAFAFA] border-[#E5E7EB] text-[#6B7280] opacity-60';
+                        cardStyle = 'bg-[#F4F8FD]/75 border-[#DCE9F9] text-[#647D9C] opacity-60';
                       }
                     } else if (isSelected) {
-                      cardStyle = 'bg-[#FAFAFA] border-[#2563EB] text-[#111827] ring-1 ring-[#2563EB]';
+                      cardStyle = 'bg-[#EDF5FF] border-[#3B82F6] text-[#132238] ring-1 ring-[#3B82F6]/60';
                     }
 
                     const isSpeaking = speakingId === optionSpeakKey;
@@ -766,25 +768,25 @@ export function ListeningSession({
                             setSelectedChoice(idx);
                           }
                         }}
-                        className={`ef-pressable w-full min-h-[56px] px-3.5 py-3 text-left border rounded-[12px] flex items-center gap-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${cardStyle} ${feedbackAnim}`}
+                        className={`ef-pressable w-full min-h-[56px] px-3.5 py-3 text-left border rounded-[18px] flex items-center gap-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${cardStyle} ${feedbackAnim}`}
                       >
                         <span
-                          className={`w-7 h-7 rounded-[8px] text-xs font-mono font-semibold flex items-center justify-center shrink-0 transition-colors duration-150 ${
+                          className={`w-7 h-7 rounded-full text-xs font-mono font-semibold flex items-center justify-center shrink-0 transition-colors duration-150 ${
                             isSelected && checkedResult === null
-                              ? 'bg-[#2563EB] text-white'
+                              ? 'bg-gradient-to-br from-[#478CF7] to-[#2563EB] text-white'
                               : isSpeaking
                               ? 'bg-[#DBEAFE] text-[#2563EB]'
-                              : 'bg-[#F3F4F6] text-[#6B7280]'
+                              : 'bg-[#EBF3FD] text-[#4E6480]'
                           }`}
                         >
                           {letter}
                         </span>
                         <div className="flex-1 min-w-0">
-                          <div className="text-[15px] font-semibold leading-snug text-[#111827]">
+                          <div className="text-[15px] font-semibold leading-snug text-[#132238]">
                             {opt.textEn}
                           </div>
                           {checkedResult !== null && (
-                            <div className="ef-view-enter mt-1 text-xs text-[#6B7280]">
+                            <div className="ef-view-enter mt-1 text-xs text-[#566D8A]">
                               {opt.meaningZh}
                             </div>
                           )}
@@ -799,7 +801,7 @@ export function ListeningSession({
                                 key={barIdx}
                                 data-active="true"
                                 style={{ animationDelay: `${delayMs}ms` }}
-                                className="ef-wave-bar w-[2.5px] h-full rounded-full bg-[#2563EB]"
+                                className="ef-wave-bar w-[2.5px] h-full rounded-full bg-[#2B6CE6]"
                               />
                             ))}
                           </span>
@@ -818,8 +820,8 @@ export function ListeningSession({
                       : ''
                   }`}
                 >
-                  <div className="p-4 bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] text-[22px] font-bold text-[#111827] leading-[1.4]">
-                    <div className="text-[11px] font-normal text-[#6B7280] mb-1.5">對話回答句型</div>
+                  <div className="ef-inset-well p-4 rounded-[18px] text-[22px] font-bold text-[#132238] leading-[1.4]">
+                    <div className="text-[11px] font-normal text-[#566D8A] mb-1.5">對話回答句型</div>
                     {currentExercise.replyBlankTemplate.split('___').map((part, idx, arr) => (
                       <span key={idx}>
                         {part}
@@ -846,7 +848,7 @@ export function ListeningSession({
                     <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor="response-typing-input"
-                        className="block text-xs font-medium text-[#6B7280]"
+                        className="block text-xs font-medium text-[#566D8A]"
                       >
                         填入空格單字或完整英文回答
                       </label>
@@ -856,7 +858,7 @@ export function ListeningSession({
                           onClick={() =>
                             setResponseInput(currentExercise.expectedBlankAnswer.slice(0, 2))
                           }
-                          className="ef-pressable text-xs font-medium text-[#2563EB] rounded-[8px] px-1.5 py-0.5 whitespace-nowrap shrink-0"
+                          className="ef-pressable text-xs font-semibold text-[#2563EB] rounded-full px-2 py-0.5 bg-[#EDF5FF] whitespace-nowrap shrink-0"
                         >
                           首字提示
                         </button>
@@ -875,7 +877,7 @@ export function ListeningSession({
                         }
                       }}
                       placeholder="請輸入空格單字或完整英文回應..."
-                      className="w-full min-h-[48px] px-4 py-2.5 text-base font-mono text-[#111827] bg-white border border-[#E5E7EB] rounded-[12px] transition-colors duration-150 focus:outline-none focus:border-[#2563EB]"
+                      className="w-full min-h-[48px] px-4 py-2.5 text-base font-mono text-[#132238] bg-white/90 border border-[#CBE0F8] rounded-[16px] transition-colors duration-150 focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#BFDBFE]"
                     />
                   </div>
                 </div>
@@ -894,19 +896,19 @@ export function ListeningSession({
                   : ''
               }`}
             >
-              <div className="relative grid grid-cols-2 p-1 bg-[#F3F4F6] rounded-[12px]">
+              <div className="relative grid grid-cols-2 p-1 bg-[#EBF3FD] border border-[#D4E4F8] rounded-full">
                 <div
                   aria-hidden="true"
                   style={{ transform: `translate3d(${dictationMode === 'bank' ? 0 : 100}%, 0, 0)` }}
-                  className="ef-spring-slider absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] bg-white border border-[#E5E7EB] rounded-[10px] pointer-events-none"
+                  className="ef-spring-slider absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] bg-white rounded-full shadow-[0_3px_10px_-3px_rgba(37,99,235,0.2)] pointer-events-none"
                 />
                 <button
                   type="button"
                   onClick={() => setDictationMode('bank')}
-                  className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-[10px] ${
+                  className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-full ${
                     dictationMode === 'bank'
-                      ? 'text-[#111827] font-semibold'
-                      : 'text-[#6B7280] hover:text-[#111827]'
+                      ? 'text-[#132238] font-semibold'
+                      : 'text-[#526885] hover:text-[#132238]'
                   }`}
                 >
                   字卡選填
@@ -914,17 +916,17 @@ export function ListeningSession({
                 <button
                   type="button"
                   onClick={() => setDictationMode('typing')}
-                  className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-[10px] ${
+                  className={`ef-pressable relative z-10 min-h-[36px] px-3 text-xs font-medium rounded-full ${
                     dictationMode === 'typing'
-                      ? 'text-[#111827] font-semibold'
-                      : 'text-[#6B7280] hover:text-[#111827]'
+                      ? 'text-[#132238] font-semibold'
+                      : 'text-[#526885] hover:text-[#132238]'
                   }`}
                 >
                   鍵盤聽寫
                 </button>
               </div>
 
-              <div className="p-4 bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] text-[24px] font-bold text-[#111827] leading-[1.35]">
+              <div className="ef-inset-well p-4 rounded-[18px] text-[24px] font-bold text-[#132238] leading-[1.35]">
                 {currentExercise.promptSentence.split('___').map((part, idx, arr) => (
                   <span key={idx}>
                     {part}
@@ -965,10 +967,10 @@ export function ListeningSession({
                             setDictationInput(word);
                           }
                         }}
-                        className={`ef-pressable min-h-[48px] px-3 py-2 text-sm font-semibold border rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                        className={`ef-pressable min-h-[48px] px-3 py-2 text-sm font-semibold border rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
                           isSelected
-                            ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                            : 'bg-white border-[#E5E7EB] text-[#111827] hover:bg-[#FAFAFA]'
+                            ? 'ef-primary-pill-cta border-transparent text-white'
+                            : 'bg-white/85 border-[#DCE9F9] text-[#132238] hover:bg-white'
                         }`}
                       >
                         {word}
@@ -981,7 +983,7 @@ export function ListeningSession({
                   <div className="flex items-center justify-between">
                     <label
                       htmlFor="dictation-input"
-                      className="block text-xs font-medium text-[#6B7280]"
+                      className="block text-xs font-medium text-[#566D8A]"
                     >
                       輸入聽到的單字
                     </label>
@@ -991,7 +993,7 @@ export function ListeningSession({
                         onClick={() =>
                           setDictationInput(currentExercise.expectedAnswer.slice(0, 2))
                         }
-                        className="ef-pressable text-xs font-medium text-[#2563EB] rounded-[8px] px-1.5 py-0.5"
+                        className="ef-pressable text-xs font-semibold text-[#2563EB] bg-[#EDF5FF] rounded-full px-2.5 py-0.5"
                       >
                         前兩字母提示
                       </button>
@@ -1009,7 +1011,7 @@ export function ListeningSession({
                       }
                     }}
                     placeholder="請輸入英文單字..."
-                    className="w-full min-h-[48px] px-4 py-2.5 text-base font-mono text-[#111827] bg-white border border-[#E5E7EB] rounded-[12px] transition-colors duration-150 focus:outline-none focus:border-[#2563EB]"
+                    className="w-full min-h-[48px] px-4 py-2.5 text-base font-mono text-[#132238] bg-white/90 border border-[#CBE0F8] rounded-[16px] transition-colors duration-150 focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#BFDBFE]"
                   />
                 </div>
               )}
@@ -1028,12 +1030,12 @@ export function ListeningSession({
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#6B7280]">依聽到的語序點選下方單字組合句子</span>
+                <span className="text-xs text-[#566D8A]">依聽到的語序點選下方單字組合句子</span>
                 {builderIndices.length > 0 && checkedResult === null && (
                   <button
                     type="button"
                     onClick={() => setBuilderIndices([])}
-                    className="ef-pressable min-h-[32px] px-2 text-xs font-medium text-[#2563EB] rounded-[8px]"
+                    className="ef-pressable min-h-[30px] px-2.5 text-xs font-semibold text-[#2563EB] bg-[#EDF5FF] rounded-full"
                   >
                     清除重排
                   </button>
@@ -1042,10 +1044,10 @@ export function ListeningSession({
 
               <div
                 aria-label="已排列的句子區域"
-                className="min-h-[76px] p-3.5 bg-[#FAFAFA] border border-[#E5E7EB] rounded-[12px] flex flex-wrap items-center gap-2"
+                className="ef-inset-well min-h-[76px] p-3.5 rounded-[18px] flex flex-wrap items-center gap-2"
               >
                 {builderIndices.length === 0 ? (
-                  <span className="text-sm text-[#6B7280]">點選下方單字卡開始組合⋯⋯</span>
+                  <span className="text-sm text-[#566D8A]">點選下方單字卡開始組合⋯⋯</span>
                 ) : (
                   builderIndices.map((tokenIdx) => {
                     const word = currentExercise.scrambledTokens[tokenIdx];
@@ -1055,7 +1057,7 @@ export function ListeningSession({
                         type="button"
                         disabled={checkedResult !== null}
                         onClick={() => handleToggleBuilderToken(tokenIdx)}
-                        className="ef-pressable ef-feedback-enter min-h-[40px] px-3 py-1.5 text-sm font-semibold bg-white border border-[#2563EB] text-[#111827] rounded-[12px]"
+                        className="ef-pressable ef-feedback-enter min-h-[38px] px-3.5 py-1.5 text-sm font-semibold bg-white border border-[#3B82F6] text-[#132238] rounded-full shadow-[0_3px_10px_-4px_rgba(37,99,235,0.2)]"
                       >
                         {word}
                       </button>
@@ -1073,10 +1075,10 @@ export function ListeningSession({
                       type="button"
                       disabled={used || checkedResult !== null}
                       onClick={() => handleToggleBuilderToken(idx)}
-                      className={`ef-pressable min-h-[44px] px-3.5 py-2 text-sm font-semibold border rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                      className={`ef-pressable min-h-[42px] px-4 py-2 text-sm font-semibold border rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
                         used
-                          ? 'bg-[#F3F4F6] border-[#E5E7EB] text-[#9CA3AF] cursor-default'
-                          : 'bg-white border-[#E5E7EB] text-[#111827] hover:bg-[#FAFAFA]'
+                          ? 'bg-[#EBF3FD]/70 border-[#D4E4F8] text-[#9BB1CC] cursor-default'
+                          : 'bg-white/90 border-[#DCE9F9] text-[#132238] hover:bg-white'
                       }`}
                     >
                       {word}
@@ -1091,7 +1093,7 @@ export function ListeningSession({
       </main>
 
       {/* Bottom Fixed Thumb Zone Dock: Audio Playback + Speed + Primary CTA */}
-      <div className="sticky bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-4 pt-3 pb-4 space-y-2.5">
+      <div className="sticky bottom-0 z-30 bg-white/84 backdrop-blur-xl border-t border-white/90 shadow-[0_-8px_24px_-12px_rgba(30,64,175,0.14)] px-4 pt-3 pb-4 space-y-2.5">
         <AudioThumbControls
           isPlaying={audio.isPlaying}
           speed={speed}
@@ -1105,7 +1107,7 @@ export function ListeningSession({
             type="button"
             disabled={!canCheck}
             onClick={handleCheckAnswer}
-            className="ef-pressable w-full h-12 rounded-[12px] bg-[#111827] hover:bg-[#1F2937] disabled:bg-[#E5E7EB] disabled:text-[#6B7280] text-white font-semibold text-sm flex items-center justify-center"
+            className="ef-pressable ef-dark-pill-cta w-full h-12 rounded-full disabled:bg-none disabled:bg-[#DCE7F5] disabled:text-[#7B92AE] disabled:shadow-none font-semibold text-sm flex items-center justify-center"
           >
             送出答案
           </button>
@@ -1113,7 +1115,7 @@ export function ListeningSession({
           <button
             type="button"
             onClick={handleNext}
-            className="ef-pressable w-full h-12 rounded-[12px] bg-[#111827] hover:bg-[#1F2937] text-white font-semibold text-sm flex items-center justify-center gap-1.5"
+            className="ef-pressable ef-dark-pill-cta w-full h-12 rounded-full font-semibold text-sm flex items-center justify-center gap-1.5"
           >
             <span>{currentIndex + 1 < totalExercises ? '下一題' : '完成課程結算'}</span>
             <ArrowRight className="w-4 h-4" />
@@ -1127,7 +1129,7 @@ export function ListeningSession({
           role="dialog"
           aria-modal="true"
           aria-label={mobileSheetTab === 'hint' ? '字幕與聽力提示' : '本課核心字彙'}
-          className="ef-backdrop-enter fixed inset-0 z-50 flex flex-col justify-end items-center bg-black/40 backdrop-blur-xs"
+          className="ef-backdrop-enter fixed inset-0 z-50 flex flex-col justify-end items-center bg-[#0F172A]/35 backdrop-blur-xs"
         >
           <button
             type="button"
@@ -1135,41 +1137,41 @@ export function ListeningSession({
             onClick={() => setMobileSheetTab(null)}
             className="flex-1 w-full cursor-default"
           />
-          <div className="ef-sheet-enter w-full max-w-[412px] bg-white rounded-t-[20px] border-t border-[#E5E7EB] px-5 pt-3 pb-7 max-h-[75vh] overflow-y-auto">
-            <div className="w-10 h-1 bg-[#E5E7EB] rounded-full mx-auto mb-3" />
-            <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
-              <h2 className="font-display text-base font-bold text-[#111827]">
+          <div className="ef-sheet-enter w-full max-w-[412px] bg-[#F7FAFE]/96 backdrop-blur-xl rounded-t-[28px] border-t border-white shadow-[0_-16px_40px_-10px_rgba(30,64,175,0.22)] px-5 pt-3 pb-7 max-h-[75vh] overflow-y-auto">
+            <div className="w-10 h-1 bg-[#C7DCF6] rounded-full mx-auto mb-3" />
+            <div className="flex items-center justify-between pb-3 border-b border-dashed border-[#CBE0F8]">
+              <h2 className="font-display text-base font-bold text-[#132238]">
                 {mobileSheetTab === 'hint' ? '字幕與聽力提示' : '本課核心字彙'}
               </h2>
               <button
                 type="button"
                 onClick={() => setMobileSheetTab(null)}
                 aria-label="關閉"
-                className="ef-pressable min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[#6B7280] hover:text-[#111827] rounded-[12px]"
+                className="ef-pressable w-9 h-9 rounded-full ef-glass-icon-btn flex items-center justify-center text-[#526885] hover:text-[#132238]"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {mobileSheetTab === 'hint' ? (
               <div className="mt-4 space-y-3">
-                <div className="p-4 rounded-[12px] bg-[#FAFAFA] border border-[#E5E7EB]">
-                  <div className="text-xs text-[#6B7280] mb-1">英文原文</div>
-                  <p className="text-[22px] font-bold text-[#111827] leading-[1.35]">
+                <div className="p-4 rounded-[18px] ef-inset-well">
+                  <div className="text-xs text-[#566D8A] mb-1">英文原文</div>
+                  <p className="text-[22px] font-bold text-[#132238] leading-[1.35]">
                     {currentExercise.type === 'dictation' && checkedResult === null
                       ? currentExercise.promptSentence
                       : currentExercise.audioText}
                   </p>
                 </div>
-                <div className="p-4 rounded-[12px] bg-white border border-[#E5E7EB]">
+                <div className="p-4 rounded-[18px] bg-white/85 border border-white shadow-[0_4px_14px_-6px_rgba(37,99,235,0.14)]">
                   <div className="text-xs font-semibold text-[#2563EB] mb-1">聽力技巧</div>
-                  <p className="text-xs text-[#6B7280] leading-relaxed">
+                  <p className="text-xs text-[#566D8A] leading-relaxed">
                     {currentExercise.listeningTipZh}
                   </p>
                 </div>
               </div>
             ) : (
-              <ul className="mt-3 divide-y divide-[#E5E7EB]">
+              <ul className="mt-3 divide-y divide-dashed divide-[#CBE0F8]">
                 {lesson.vocabulary.map((vocab) => {
                   const isSpeaking = speakingId === vocab.id;
                   return (
@@ -1178,21 +1180,21 @@ export function ListeningSession({
                       className="py-3.5 flex items-start justify-between gap-3"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="text-xl font-bold text-[#111827] leading-snug">
+                        <div className="text-xl font-bold text-[#132238] leading-snug">
                           {vocab.word}
                         </div>
-                        <div className="text-xs text-[#6B7280]">
+                        <div className="text-xs text-[#566D8A]">
                           <span className="font-mono">{vocab.phonetic}</span>
                           <span> · {vocab.partOfSpeech}</span>
                           {vocab.isSlang && (
-                            <span className="text-[#2563EB] font-medium"> · 美式俚語</span>
+                            <span className="text-[#2563EB] font-semibold"> · 美式俚語</span>
                           )}
                         </div>
-                        <div className="text-sm font-medium text-[#111827]">
+                        <div className="text-sm font-medium text-[#132238]">
                           {vocab.meaningZh}
                         </div>
-                        <div className="pt-1 text-xs text-[#6B7280] leading-relaxed">
-                          <p className="font-medium text-[#111827]">{vocab.exampleEn}</p>
+                        <div className="pt-1 text-xs text-[#566D8A] leading-relaxed">
+                          <p className="font-medium text-[#132238]">{vocab.exampleEn}</p>
                           <p>{vocab.exampleZh}</p>
                         </div>
                       </div>
@@ -1200,10 +1202,10 @@ export function ListeningSession({
                         type="button"
                         onClick={() => handleSpeakText(vocab.id, vocab.word)}
                         aria-label={`播放單字 ${vocab.word} 發音`}
-                        className={`ef-pressable min-w-[44px] min-h-[44px] rounded-[12px] border flex items-center justify-center shrink-0 ${
+                        className={`ef-pressable min-w-[44px] min-h-[44px] rounded-full border flex items-center justify-center shrink-0 ${
                           isSpeaking
-                            ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                            : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]'
+                            ? 'ef-primary-pill-cta border-transparent text-white'
+                            : 'bg-[#EDF5FF] border-[#CBE0F8] text-[#2563EB]'
                         }`}
                       >
                         <SpeakerWaveIndicator

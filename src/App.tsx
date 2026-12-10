@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BottomTabBar } from './components/BottomTabBar';
 import { ListeningSession } from './components/ListeningSession';
+import { PhrasesView } from './components/PhrasesView';
 import { ReviewView } from './components/ReviewView';
 import { RoadmapView } from './components/RoadmapView';
 import { StatsView } from './components/StatsView';
@@ -22,6 +23,7 @@ import {
   recordLessonCompletion,
   unlockStageManually,
 } from './utils/progression';
+import { setPreferredVoiceURI } from './utils/speech';
 
 const STORAGE_KEY = 'earflow_progress_v1';
 
@@ -50,6 +52,7 @@ function loadStoredProgress(): UserProgress {
       // Ensure playback speed defaults to 1.0x unless the user explicitly changed it
       preferredSpeed: parsed.speedCustomized && parsed.preferredSpeed ? parsed.preferredSpeed : 1.0,
       preferredAccent: 'en-US',
+      preferredVoiceURI: typeof parsed.preferredVoiceURI === 'string' ? parsed.preferredVoiceURI : '',
       preferredTopic: topic,
       unlockedStages:
         Array.isArray(parsed.unlockedStages) && parsed.unlockedStages.length > 0
@@ -58,8 +61,12 @@ function loadStoredProgress(): UserProgress {
       completedLessons: parsed.completedLessons ?? {},
       mistakeExerciseIds: parsed.mistakeExerciseIds ?? [],
       masteredVocabIds: parsed.masteredVocabIds ?? [],
+      masteredPhraseIds: Array.isArray(parsed.masteredPhraseIds) ? parsed.masteredPhraseIds : [],
       seenStaticIds: Array.isArray(parsed.seenStaticIds) ? parsed.seenStaticIds : [],
       seenGenBitset: typeof parsed.seenGenBitset === 'string' ? parsed.seenGenBitset : '',
+      infiniteSeedCursor: typeof parsed.infiniteSeedCursor === 'number' ? parsed.infiniteSeedCursor : 0,
+      practicedInfiniteCount:
+        typeof parsed.practicedInfiniteCount === 'number' ? parsed.practicedInfiniteCount : 0,
     };
   } catch {
     return createInitialProgress();
@@ -84,13 +91,28 @@ export default function App() {
     }
   };
 
-  const commitSeenProgress = (staticIds: readonly string[], generatedIndices: readonly number[]) => {
+  const commitSeenProgress = (
+    staticIds: readonly string[],
+    generatedIndices: readonly number[],
+    infiniteCount = 0,
+    nextInfiniteSeedCursor?: number
+  ) => {
     setProgress((prev) => {
-      const updated = markSessionExercisesSeen(prev, staticIds, generatedIndices);
+      const updated = markSessionExercisesSeen(
+        prev,
+        staticIds,
+        generatedIndices,
+        infiniteCount,
+        nextInfiniteSeedCursor
+      );
       saveStoredProgress(updated);
       return updated;
     });
   };
+
+  useEffect(() => {
+    setPreferredVoiceURI(progress.preferredVoiceURI);
+  }, [progress.preferredVoiceURI]);
 
   // Support ?autostart=1 for immediate entry into a freshly non-repeating session
   useEffect(() => {
@@ -107,13 +129,19 @@ export default function App() {
         count: next.exercises.length,
         seenStaticIds: current.seenStaticIds,
         seenGenBitset: current.seenGenBitset,
+        infiniteSeedCursor: current.infiniteSeedCursor ?? 0,
         includeStaticPool: [...next.exercises, ...(EXTRA_EXERCISES_BY_STAGE[next.stageId] ?? [])],
       });
       setActiveLesson(res.lesson);
       setSessionNonce((n) => n + 1);
       setIsReviewMode(false);
       setActiveView('lesson');
-      commitSeenProgress(res.pickedStaticIds, res.pickedGeneratedIndices);
+      commitSeenProgress(
+        res.pickedStaticIds,
+        res.pickedGeneratedIndices,
+        res.pickedInfiniteCount,
+        res.nextInfiniteSeedCursor
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -150,13 +178,19 @@ export default function App() {
       count: lesson.exercises.length,
       seenStaticIds: progress.seenStaticIds,
       seenGenBitset: progress.seenGenBitset,
+      infiniteSeedCursor: progress.infiniteSeedCursor ?? 0,
       includeStaticPool: [...lesson.exercises, ...(EXTRA_EXERCISES_BY_STAGE[lesson.stageId] ?? [])],
     });
     setActiveLesson(res.lesson);
     setSessionNonce((n) => n + 1);
     setIsReviewMode(false);
     setActiveView('lesson');
-    commitSeenProgress(res.pickedStaticIds, res.pickedGeneratedIndices);
+    commitSeenProgress(
+      res.pickedStaticIds,
+      res.pickedGeneratedIndices,
+      res.pickedInfiniteCount,
+      res.nextInfiniteSeedCursor
+    );
     scrollToTop();
   };
 
@@ -167,7 +201,12 @@ export default function App() {
     setSessionNonce((n) => n + 1);
     setIsReviewMode(false);
     setActiveView('lesson');
-    commitSeenProgress(res.pickedStaticIds, res.pickedGeneratedIndices);
+    commitSeenProgress(
+      res.pickedStaticIds,
+      res.pickedGeneratedIndices,
+      res.pickedInfiniteCount,
+      res.nextInfiniteSeedCursor
+    );
     scrollToTop();
   };
 
@@ -182,6 +221,21 @@ export default function App() {
 
   const handleUnlockStage = (stageId: StageId) => {
     setProgress((prev) => unlockStageManually(prev, stageId));
+  };
+
+  const handleToggleMasteredPhrase = (phraseId: string) => {
+    setProgress((prev) => {
+      const current = new Set(prev.masteredPhraseIds ?? []);
+      if (current.has(phraseId)) {
+        current.delete(phraseId);
+      } else {
+        current.add(phraseId);
+      }
+      return {
+        ...prev,
+        masteredPhraseIds: Array.from(current),
+      };
+    });
   };
 
   const handleClipPlayed = () => {
@@ -256,10 +310,10 @@ export default function App() {
   const inLesson = activeView === 'lesson';
 
   return (
-    <div className="min-h-dvh bg-[#F3F4F6] text-[#111827] flex justify-center sm:py-4 sm:px-4">
+    <div className="ef-sky-backdrop min-h-dvh text-[#132238] flex justify-center sm:py-5 sm:px-4">
       <div
         data-testid="mobile-app-shell"
-        className="w-full max-w-[412px] h-dvh sm:h-[min(860px,calc(100vh-2rem))] overflow-hidden bg-[#FAFAFA] sm:border sm:border-[#E5E7EB] sm:rounded-[24px] flex flex-col relative"
+        className="ef-shell-canvas w-full max-w-[412px] h-dvh sm:h-[min(860px,calc(100vh-2.5rem))] overflow-hidden sm:border sm:border-white/90 sm:rounded-[34px] sm:shadow-[0_26px_64px_-20px_rgba(30,64,175,0.22)] flex flex-col relative"
       >
         <TopBar
           activeView={activeView}
@@ -301,6 +355,13 @@ export default function App() {
               masteredVocabIds={progress.masteredVocabIds}
               accent={progress.preferredAccent}
               speed={progress.preferredSpeed}
+            />
+          ) : activeView === 'phrases' ? (
+            <PhrasesView
+              masteredPhraseIds={progress.masteredPhraseIds ?? []}
+              accent={progress.preferredAccent}
+              speed={progress.preferredSpeed}
+              onToggleMastered={handleToggleMasteredPhrase}
             />
           ) : activeView === 'review' ? (
             <ReviewView
