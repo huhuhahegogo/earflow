@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ALL_VOCABULARY, STAGES } from '../data/curriculum';
 import type { AccentType, PlaybackSpeed, StageId } from '../types/learning';
+import { useCardSwipe } from '../hooks/useCardSwipe';
 import { speakEnglishText, type SpeechController } from '../utils/speech';
 import { SpeakerWaveIndicator } from './MotionPrimitives';
 
@@ -84,7 +85,7 @@ export function VocabularyView({ masteredVocabIds, accent, speed }: VocabularyVi
   };
 
   const handleToggleFlip = () => {
-    if (!activeCard) return;
+    if (!activeCard || cardSwipe.shouldSuppressClick()) return;
     const nextFlipped = !isFlipped;
     setIsFlipped(nextFlipped);
     if (nextFlipped) {
@@ -94,6 +95,12 @@ export function VocabularyView({ masteredVocabIds, accent, speed }: VocabularyVi
       setActiveSpeechId(null);
     }
   };
+
+  const cardSwipe = useCardSwipe({
+    onSwipeNext: () => handleStepCard(1),
+    onSwipePrev: () => handleStepCard(-1),
+    disabled: filteredVocab.length <= 1,
+  });
 
   const slideClass =
     slidePhase === 'out-left'
@@ -222,69 +229,72 @@ export function VocabularyView({ masteredVocabIds, accent, speed }: VocabularyVi
               </button>
 
               <div
-                className={`flex-1 min-w-0 ${slideClass}`}
+                className={`flex-1 min-w-0 touch-pan-y select-none ${slideClass}`}
+                {...cardSwipe.touchHandlers}
                 onAnimationEnd={() => {
                   if (slidePhase === 'in-right' || slidePhase === 'in-left') {
                     setSlidePhase('idle');
                   }
                 }}
               >
-                <button
-                  key={activeCard.id}
-                  type="button"
-                  data-testid="vocab-flashcard"
-                  aria-pressed={isFlipped}
-                  onClick={handleToggleFlip}
-                  className="ef-pressable ef-perspective w-full text-left rounded-[26px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
-                >
-                  <div
-                    data-flipped={isFlipped ? 'true' : 'false'}
-                    className="ef-flip-card w-full min-h-[260px]"
+                <div style={cardSwipe.dragStyle}>
+                  <button
+                    key={activeCard.id}
+                    type="button"
+                    data-testid="vocab-flashcard"
+                    aria-pressed={isFlipped}
+                    onClick={handleToggleFlip}
+                    className="ef-pressable ef-perspective w-full text-left rounded-[26px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
                   >
-                    {/* Front Face */}
-                    <div className="ef-flip-face ef-glass-card rounded-[26px] p-5 min-h-[260px] flex flex-col justify-between">
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#566D8A]">
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#EBF3FD] text-[#2563EB] font-medium shrink-0">
-                          {masteredVocabIds.includes(activeCard.id) ? '已練習' : '待練習'}
-                        </span>
-                        <span className="truncate">點擊卡片翻面</span>
-                      </div>
+                    <div
+                      data-flipped={isFlipped ? 'true' : 'false'}
+                      className="ef-flip-card w-full min-h-[260px]"
+                    >
+                      {/* Front Face */}
+                      <div className="ef-flip-face ef-glass-card rounded-[26px] p-5 min-h-[260px] flex flex-col justify-between">
+                        <div className="flex items-center justify-between gap-2 text-xs text-[#566D8A]">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#EBF3FD] text-[#2563EB] font-medium shrink-0">
+                            {masteredVocabIds.includes(activeCard.id) ? '已練習' : '待練習'}
+                          </span>
+                          <span className="truncate">點擊卡片翻面</span>
+                        </div>
 
-                      <div className="py-5 space-y-2">
-                        <h2 className="font-display text-[28px] font-bold text-[#132238] leading-[1.2] break-words">
-                          {activeCard.word}
-                        </h2>
-                        <div className="text-sm font-mono text-[#566D8A]">{activeCard.phonetic}</div>
-                      </div>
+                        <div className="py-5 space-y-2">
+                          <h2 className="font-display text-[28px] font-bold text-[#132238] leading-[1.2] break-words">
+                            {activeCard.word}
+                          </h2>
+                          <div className="text-sm font-mono text-[#566D8A]">{activeCard.phonetic}</div>
+                        </div>
 
-                      <div className="pt-4 border-t border-dashed border-[#CBE0F8] text-xs text-[#566D8A] leading-relaxed">
-                        先聽發音記憶語感，再直接點擊卡片翻面顯示中文與例句。
-                      </div>
-                    </div>
-
-                    {/* Back Face (180deg) */}
-                    <div className="ef-flip-face ef-flip-back bg-gradient-to-br from-[#F0F7FF] via-white to-[#EDF5FF] border-2 border-[#60A5FA] shadow-[0_14px_30px_-14px_rgba(37,99,235,0.28)] rounded-[26px] p-5 min-h-[260px] flex flex-col justify-between">
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#566D8A]">
-                        <span className="font-semibold text-[#2563EB] truncate">{activeCard.word}</span>
-                        <span className="shrink-0">點擊翻回正面</span>
-                      </div>
-
-                      <div className="py-3 space-y-2.5">
-                        <p className="text-xl font-bold text-[#2563EB]">{activeCard.meaningZh}</p>
-                        <div className="pt-2.5 border-t border-dashed border-[#CBE0F8] space-y-1.5">
-                          <p className="text-base font-semibold text-[#132238] leading-relaxed">
-                            {activeCard.exampleEn}
-                          </p>
-                          <p className="text-[19px] text-[#526885] leading-relaxed">{activeCard.exampleZh}</p>
+                        <div className="pt-4 border-t border-dashed border-[#CBE0F8] text-xs text-[#566D8A] leading-relaxed">
+                          左右滑動可切換單字卡，點擊卡片翻面顯示中文與例句。
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-dashed border-[#CBE0F8] text-[11px] font-mono text-[#566D8A]">
-                        {activeCard.phonetic} · {activeCard.partOfSpeech}
+                      {/* Back Face (180deg) */}
+                      <div className="ef-flip-face ef-flip-back bg-gradient-to-br from-[#F0F7FF] via-white to-[#EDF5FF] border-2 border-[#60A5FA] shadow-[0_14px_30px_-14px_rgba(37,99,235,0.28)] rounded-[26px] p-5 min-h-[260px] flex flex-col justify-between">
+                        <div className="flex items-center justify-between gap-2 text-xs text-[#566D8A]">
+                          <span className="font-semibold text-[#2563EB] truncate">{activeCard.word}</span>
+                          <span className="shrink-0">點擊翻回正面</span>
+                        </div>
+
+                        <div className="py-3 space-y-2.5">
+                          <p className="text-xl font-bold text-[#2563EB]">{activeCard.meaningZh}</p>
+                          <div className="pt-2.5 border-t border-dashed border-[#CBE0F8] space-y-1.5">
+                            <p className="text-base font-semibold text-[#132238] leading-relaxed">
+                              {activeCard.exampleEn}
+                            </p>
+                            <p className="text-[19px] text-[#526885] leading-relaxed">{activeCard.exampleZh}</p>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-dashed border-[#CBE0F8] text-[11px] font-mono text-[#566D8A]">
+                          {activeCard.phonetic} · {activeCard.partOfSpeech}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                </div>
               </div>
 
               <button
