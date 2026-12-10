@@ -14,7 +14,7 @@ export function BottomTabBar({ activeView, mistakeCount, onNavigate }: BottomTab
     icon: typeof Compass;
     badge?: number;
   }[] = [
-    { id: 'roadmap', label: '路線', icon: Compass },
+    { id: 'roadmap', label: '首頁', icon: Compass },
     { id: 'vocabulary', label: '單字', icon: BookOpen },
     { id: 'phrases', label: '片語', icon: MessageSquareText },
     { id: 'review', label: '複習', icon: RotateCcw, badge: mistakeCount > 0 ? mistakeCount : undefined },
@@ -27,7 +27,7 @@ export function BottomTabBar({ activeView, mistakeCount, onNavigate }: BottomTab
   );
 
   return (
-    <div className="z-40 shrink-0 px-3 pb-3 pt-1.5 bg-gradient-to-t from-[#F3F8FE] via-[#F3F8FE]/90 to-transparent">
+    <div className="z-40 shrink-0 px-3 pt-1.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-gradient-to-t from-[#F3F8FE] via-[#F3F8FE]/90 to-transparent">
       <nav
         aria-label="底部導覽列"
         className="rounded-[28px] bg-white/88 backdrop-blur-xl border border-white shadow-[0_12px_30px_-10px_rgba(30,64,175,0.2)] p-1.5"
@@ -62,7 +62,7 @@ export function BottomTabBar({ activeView, mistakeCount, onNavigate }: BottomTab
                   }`}
                   strokeWidth={isActive ? 2.25 : 1.85}
                 />
-                <span className="mt-1 text-[10.5px] font-medium tracking-tight leading-none tabular-nums whitespace-nowrap">
+                <span className="mt-1 text-[15.5px] font-medium tracking-tight leading-none tabular-nums whitespace-nowrap">
                   {tab.label}
                   {tab.badge !== undefined ? ` (${tab.badge})` : ''}
                 </span>

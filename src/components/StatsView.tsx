@@ -14,6 +14,7 @@ import {
   type VoiceOptionInfo,
 } from '../utils/speech';
 import { CountUpNumber } from './MotionPrimitives';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface StatsViewProps {
   progress: UserProgress;
@@ -89,7 +90,7 @@ export function StatsView({
     <main className="ef-view-enter px-4 py-4 space-y-4">
       <div
         style={{ '--stagger-index': 0 } as CSSProperties}
-        className="ef-stagger-item pb-3.5 border-b border-dashed border-[#CBE0F8] px-0.5"
+        className="ef-stagger-item mt-0 !mb-[2px] pb-3.5 border-b border-dashed border-[#CBE0F8] px-0.5"
       >
         <h1 className="font-display text-xl font-bold text-[#132238]">
           學習統計與偏好設定
@@ -97,6 +98,13 @@ export function StatsView({
         <p className="mt-1 text-xs text-[#526885] leading-relaxed">
           累積進度與無限即時不重複題庫紀錄。
         </p>
+      </div>
+
+      <div
+        style={{ '--stagger-index': 1 } as CSSProperties}
+        className="ef-stagger-item"
+      >
+        <PWAInstallButton variant="card" />
       </div>
 
       {/* Summary metrics with staggered entrance & count-up animation */}

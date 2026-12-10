@@ -1,0 +1,167 @@
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, PlusSquare, Share, Smartphone, X } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+
+interface PWAInstallButtonProps {
+  variant?: 'icon' | 'card';
+}
+
+export function PWAInstallButton({ variant = 'card' }: PWAInstallButtonProps) {
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [showIOSGuide, setShowIOSGuide] = useState(false);
+
+  // Automatically suppress once launched as a standalone Home Screen app
+  if (isInstalled) {
+    return null;
+  }
+
+  const handleAction = async () => {
+    if (isInstallable) {
+      await install();
+      return;
+    }
+    setShowIOSGuide(true);
+  };
+
+  const guideModal =
+    showIOSGuide && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ios-install-guide-title"
+            className="ef-backdrop-enter fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F1F38]/40 backdrop-blur-sm p-4"
+            onClick={() => setShowIOSGuide(false)}
+          >
+            <div
+              className="ef-sheet-enter w-full max-w-[360px] rounded-[28px] p-5 space-y-4 bg-white border border-white/95 shadow-[0_24px_60px_-16px_rgba(15,26,46,0.35)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/apple-touch-icon.png"
+                    alt="EarFlow 主畫面圖示預覽"
+                    className="w-14 h-14 rounded-[14px] border border-[#DCE9F9] shadow-[0_6px_16px_-6px_rgba(30,64,175,0.28)] object-cover shrink-0"
+                  />
+                  <div>
+                    <h3
+                      id="ios-install-guide-title"
+                      className="font-display text-base font-bold text-[#132238]"
+                    >
+                      加入 iOS 主畫面
+                    </h3>
+                    <p className="text-xs text-[#566D8A]">
+                      像原生 App 一樣全螢幕開啟 EarFlow
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSGuide(false)}
+                  aria-label="關閉加入主畫面說明"
+                  className="ef-pressable ef-glass-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-[#566D8A] hover:text-[#132238] shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <ol className="space-y-2.5 text-xs text-[#334B69]">
+                <li className="ef-inset-well rounded-[16px] p-3 flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-full bg-white text-[#2563EB] flex items-center justify-center shrink-0 shadow-xs">
+                    <Share className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="leading-relaxed">
+                    1. 用 <strong>Safari</strong> 開啟本頁後，點擊底部工具列的{' '}
+                    <strong>「分享」</strong>圖示。
+                  </span>
+                </li>
+                <li className="ef-inset-well rounded-[16px] p-3 flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-full bg-white text-[#2563EB] flex items-center justify-center shrink-0 shadow-xs">
+                    <PlusSquare className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="leading-relaxed">
+                    2. 往下滑選擇 <strong>「加入主畫面」</strong>，再點右上角{' '}
+                    <strong>「新增」</strong>即完成。
+                  </span>
+                </li>
+              </ol>
+
+              <button
+                type="button"
+                onClick={() => setShowIOSGuide(false)}
+                className="ef-pressable ef-primary-pill-cta w-full h-11 rounded-full text-sm font-semibold"
+              >
+                我知道了
+              </button>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  if (variant === 'icon') {
+    if (!isInstallable && !isIOS) {
+      return null;
+    }
+
+    return (
+      <>
+        <button
+          type="button"
+          onClick={handleAction}
+          aria-label="安裝 App 到主畫面"
+          title="加入主畫面"
+          className="ef-pressable ef-glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-[#2563EB] hover:text-[#1D4ED8]"
+        >
+          <Download className="w-4 h-4" />
+        </button>
+        {guideModal}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <section className="ef-glass-card rounded-[24px] p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src="/apple-touch-icon.png"
+            alt="EarFlow App 圖示"
+            className="w-12 h-12 rounded-[12px] border border-[#DCE9F9] shadow-[0_6px_14px_-6px_rgba(30,64,175,0.28)] object-cover shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-[#132238] truncate">
+              加入手機主畫面
+            </div>
+            <p className="text-xs text-[#566D8A] leading-snug">
+              {isInstallable
+                ? '一鍵安裝成獨立全螢幕 App'
+                : '使用 iOS Safari 加入主畫面，全螢幕免網址列'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleAction}
+          className="ef-pressable ef-primary-pill-cta min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+        >
+          {isInstallable ? (
+            <>
+              <Download className="w-3.5 h-3.5" />
+              <span>安裝</span>
+            </>
+          ) : (
+            <>
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>步驟</span>
+            </>
+          )}
+        </button>
+      </section>
+      {guideModal}
+    </>
+  );
+}

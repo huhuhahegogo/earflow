@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BottomTabBar } from './components/BottomTabBar';
 import { ListeningSession } from './components/ListeningSession';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PhrasesView } from './components/PhrasesView';
 import { ReviewView } from './components/ReviewView';
 import { RoadmapView } from './components/RoadmapView';
@@ -406,6 +407,8 @@ export default function App() {
             onNavigate={handleNavigate}
           />
         )}
+
+        <OfflineIndicator />
       </div>
     </div>
   );

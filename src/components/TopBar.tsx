@@ -2,6 +2,7 @@ import { ChevronLeft, Settings2 } from 'lucide-react';
 import type { AppView, PlaybackSpeed } from '../types/learning';
 import { formatSpeed } from '../utils/progression';
 import { CountUpNumber } from './MotionPrimitives';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
   activeView: AppView;
@@ -31,7 +32,7 @@ export function TopBar({
   const clampedScale = Math.max(0.04, Math.min(1, lessonProgressPercent / 100));
 
   return (
-    <header className="shrink-0 z-30 bg-white/30 backdrop-blur-xl border-b border-white/55">
+    <header className="shrink-0 z-30 bg-white/30 backdrop-blur-xl border-b border-white/55 pt-[env(safe-area-inset-top)]">
       {inLesson && (
         <div className="px-4 sm:px-5 pt-2.5">
           <div
@@ -99,6 +100,8 @@ export function TopBar({
                   className="font-semibold text-[#2563EB]"
                 />
               </div>
+
+              <PWAInstallButton variant="icon" />
 
               <button
                 type="button"
