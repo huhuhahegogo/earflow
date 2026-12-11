@@ -31,6 +31,8 @@ test('buildCustomManifestPayload produces valid standalone manifest with absolut
   assert.equal(manifest.start_url, 'https://example.app/');
   assert.equal(manifest.scope, 'https://example.app/');
   assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.name, 'EN UP — 漸進式英文聽力訓練');
+  assert.equal(manifest.short_name, 'EN UP');
   assert.equal(manifest.short_name.length <= 12, true);
   assert.equal(manifest.icons.length, 2);
   assert.equal(manifest.icons[0].src, 'data:image/png;base64,AAA=');

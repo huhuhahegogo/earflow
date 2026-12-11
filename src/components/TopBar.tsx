@@ -83,10 +83,10 @@ export function TopBar({
               className="ef-pressable inline-flex items-center gap-2 rounded-full px-1 -ml-1 whitespace-nowrap shrink-0"
             >
               <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#4D90F7] to-[#2563EB] text-white inline-flex items-center justify-center text-xs font-display font-bold shadow-[0_6px_14px_-4px_rgba(37,99,235,0.45)]">
-                EF
+                EN
               </span>
               <span className="font-display text-[17px] font-bold tracking-tight text-[#132238]">
-                EarFlow
+                EN UP
               </span>
             </button>
 

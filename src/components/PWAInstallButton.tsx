@@ -101,7 +101,7 @@ export function PWAInstallButton({ variant = 'card' }: PWAInstallButtonProps) {
                   <div className="flex items-center gap-3">
                     <img
                       src={currentIconSrc}
-                      alt="EarFlow 主畫面圖示預覽"
+                      alt="EN UP 主畫面圖示預覽"
                       className="w-14 h-14 rounded-[14px] border border-[#DCE9F9] shadow-[0_6px_16px_-6px_rgba(30,64,175,0.28)] object-cover shrink-0"
                     />
                     <div>
@@ -112,7 +112,7 @@ export function PWAInstallButton({ variant = 'card' }: PWAInstallButtonProps) {
                         加入 iOS 主畫面
                       </h3>
                       <p className="text-xs text-[#566D8A]">
-                        像原生 App 一樣全螢幕開啟 EarFlow
+                        像原生 App 一樣全螢幕開啟 EN UP
                       </p>
                     </div>
                   </div>
@@ -186,7 +186,7 @@ export function PWAInstallButton({ variant = 'card' }: PWAInstallButtonProps) {
                   >
                     <img
                       src={currentIconSrc}
-                      alt="EarFlow 主畫面圖示預覽"
+                      alt="EN UP 主畫面圖示預覽"
                       className="w-14 h-14 rounded-[14px] border border-[#DCE9F9] shadow-[0_6px_16px_-6px_rgba(30,64,175,0.28)] object-cover"
                     />
                     <span className="absolute -right-1 -bottom-1 w-5 h-5 rounded-full bg-[#2563EB] text-white border-2 border-white flex items-center justify-center shadow-xs">
@@ -288,7 +288,7 @@ export function PWAInstallButton({ variant = 'card' }: PWAInstallButtonProps) {
             >
               <img
                 src={currentIconSrc}
-                alt="EarFlow App 圖示"
+                alt="EN UP App 圖示"
                 data-testid="home-icon-preview"
                 className="w-12 h-12 rounded-[12px] border border-[#DCE9F9] shadow-[0_6px_14px_-6px_rgba(30,64,175,0.28)] object-cover"
               />

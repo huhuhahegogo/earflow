@@ -20,8 +20,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'EarFlow — 漸進式英文聽力訓練',
-          short_name: 'EarFlow',
+          name: 'EN UP — 漸進式英文聽力訓練',
+          short_name: 'EN UP',
           description:
             '從初階 A1 到高階 C1 的漸進式英文聽力訓練應用程式，結合語速調節、聽寫填空、語序重組與單字片語翻卡。',
           theme_color: '#B6D6FA',
