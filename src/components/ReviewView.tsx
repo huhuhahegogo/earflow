@@ -6,7 +6,12 @@ import {
   findExerciseById,
   getExpectedTextForExercise,
 } from '../utils/progression';
-import { speakEnglishText } from '../utils/speech';
+import {
+  lookupInteractiveTranslation,
+  type InteractiveTranslationInfo,
+} from '../utils/interactiveText';
+import { shouldSpeakOptionText, speakEnglishText } from '../utils/speech';
+import { InteractiveEnglishText, TokenTranslationCard } from './InteractiveEnglishText';
 import { SpeakerWaveIndicator } from './MotionPrimitives';
 
 interface ReviewViewProps {
@@ -25,6 +30,11 @@ export function ReviewView({
   onNavigateRoadmap,
 }: ReviewViewProps) {
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [selectedToken, setSelectedToken] = useState<{
+    exerciseId: string;
+    speakKey: string;
+    info: InteractiveTranslationInfo;
+  } | null>(null);
 
   const mistakeItems: { stageId: StageId; lessonTitleZh: string; exercise: Exercise }[] = [];
   for (const id of mistakeExerciseIds) {
@@ -66,6 +76,17 @@ export function ReviewView({
       onEnd: () => setSpeakingId(null),
     });
   };
+
+  const handleSpeakReviewToken =
+    (exerciseId: string) =>
+    (speakKey: string, speakText: string, kind: 'phrase' | 'word') => {
+      handleSpeakMistake(speakKey, speakText);
+      setSelectedToken({
+        exerciseId,
+        speakKey,
+        info: lookupInteractiveTranslation(speakText, kind),
+      });
+    };
 
   return (
     <div className="ef-view-enter flex-1 flex flex-col justify-between min-h-0">
@@ -111,21 +132,111 @@ export function ReviewView({
           <div className="space-y-3.5">
             {mistakeItems.map(({ stageId, lessonTitleZh, exercise }, idx) => {
               const isPlaying = speakingId === exercise.id;
+              const expectedText = getExpectedTextForExercise(exercise);
+              const isExpectedEnglish = shouldSpeakOptionText(expectedText);
+              const recommendedResponseOption =
+                exercise.type === 'response' ? exercise.options[exercise.correctIndex] : undefined;
+              const replySpeakKey = `${exercise.id}-reply`;
+              const isPlayingReply = speakingId === replySpeakKey;
+
               return (
                 <article
                   key={exercise.id}
                   style={{ '--stagger-index': idx + 1 } as CSSProperties}
                   className="ef-stagger-item ef-glass-card rounded-[24px] p-5 space-y-3"
                 >
-                  <div className="text-xs font-semibold text-[#2563EB]">
-                    {stageId} · {lessonTitleZh}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-[#2563EB]">
+                      {stageId} · {lessonTitleZh}
+                    </div>
+                    <span className="text-[10.5px] text-[#7A91AE]">點字發音並看翻譯</span>
                   </div>
-                  <p className="text-[22px] font-bold text-[#132238] leading-[1.35]">
-                    {exercise.audioText}
-                  </p>
+                  <div className="text-[22px] font-bold text-[#132238] leading-[1.4]">
+                    <InteractiveEnglishText
+                      text={exercise.audioText}
+                      extraPhrases={exercise.highlightWords}
+                      keyPrefix={`review-q-${exercise.id}`}
+                      speakingId={speakingId}
+                      selectedSpeakKey={selectedToken?.speakKey ?? null}
+                      onSpeakToken={handleSpeakReviewToken(exercise.id)}
+                    />
+                  </div>
                   <p className="text-sm text-[#526885]">{exercise.translationZh}</p>
-                  <div className="pt-2.5 border-t border-dashed border-[#CBE0F8] text-xs text-[#566D8A] space-y-1">
-                    <p>正確答案：{getExpectedTextForExercise(exercise)}</p>
+
+                  {recommendedResponseOption ? (
+                    <div className="ef-inset-well rounded-[16px] px-3.5 py-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[#566D8A]">
+                          建議回答（英文與意思）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSpeakMistake(replySpeakKey, recommendedResponseOption.textEn)
+                          }
+                          aria-label="播放建議回答英文音檔"
+                          className={`ef-pressable inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border rounded-full shrink-0 ${
+                            isPlayingReply
+                              ? 'ef-primary-pill-cta border-transparent text-white'
+                              : 'text-[#2563EB] bg-white/90 border-[#CBE0F8] hover:bg-[#EDF5FF]'
+                          }`}
+                        >
+                          <SpeakerWaveIndicator
+                            active={isPlayingReply}
+                            inverted={isPlayingReply}
+                            showBars
+                            iconClassName="w-3.5 h-3.5"
+                          />
+                          <span>播放回答</span>
+                        </button>
+                      </div>
+                      <div className="text-[16px] font-bold text-[#132238] leading-[1.4]">
+                        <InteractiveEnglishText
+                          text={recommendedResponseOption.textEn}
+                          extraPhrases={exercise.highlightWords}
+                          keyPrefix={`review-reply-${exercise.id}`}
+                          speakingId={speakingId}
+                          selectedSpeakKey={selectedToken?.speakKey ?? null}
+                          onSpeakToken={handleSpeakReviewToken(exercise.id)}
+                        />
+                      </div>
+                      <p className="text-xs text-[#3B5270] leading-relaxed">
+                        {recommendedResponseOption.meaningZh}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="pt-2.5 border-t border-dashed border-[#CBE0F8] text-xs text-[#566D8A] space-y-1">
+                      <p>
+                        正確答案：
+                        {isExpectedEnglish ? (
+                          <InteractiveEnglishText
+                            text={expectedText}
+                            extraPhrases={exercise.highlightWords}
+                            keyPrefix={`review-ans-${exercise.id}`}
+                            speakingId={speakingId}
+                            selectedSpeakKey={selectedToken?.speakKey ?? null}
+                            onSpeakToken={handleSpeakReviewToken(exercise.id)}
+                            className="font-semibold text-[#132238]"
+                          />
+                        ) : (
+                          expectedText
+                        )}
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedToken?.exerciseId === exercise.id && (
+                    <TokenTranslationCard
+                      selection={selectedToken}
+                      isSpeaking={speakingId === selectedToken.speakKey}
+                      onReplay={() =>
+                        handleSpeakMistake(selectedToken.speakKey, selectedToken.info.text)
+                      }
+                      onClose={() => setSelectedToken(null)}
+                    />
+                  )}
+
+                  <div className="pt-1 text-xs text-[#566D8A]">
                     <p>技巧：{exercise.listeningTipZh}</p>
                   </div>
 
@@ -140,7 +251,7 @@ export function ReviewView({
                     }`}
                   >
                     <SpeakerWaveIndicator active={isPlaying} inverted={isPlaying} showBars />
-                    <span>重聽音檔</span>
+                    <span>重聽題目音檔</span>
                   </button>
                 </article>
               );
